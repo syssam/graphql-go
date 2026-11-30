@@ -59,9 +59,12 @@ func benchApp(b *testing.B, orders int, extra ...graphql.ExecutorOption) (*graph
 // JSON written.
 //
 // "concurrent" is the app as configured; "inline" runs every field in one
-// goroutine and is the ceiling. They were 1.46ms and ~0.7ms until gqlc.yaml's
-// inlineAccessors and inline kept a goroutine per order from being started
-// for fields that read loaded edges; concurrent is now 0.82ms.
+// goroutine. With velox2 inline is the slower of the two (2.7ms against
+// 1.8ms, interleaved n=10): an edge accessor waits for its page's batch, and
+// in one goroutine nothing else runs meanwhile. gqlc.yaml's inlineAccessors
+// takes concurrent from 2.2ms to 1.8ms (p=0.002) and 6.8k allocations to
+// 5.9k, by running the accessors that need no goroutine of their own in
+// their parent's.
 //
 //	go test -run '^$' -bench OrderHistoryPage -benchmem
 func BenchmarkOrderHistoryPage(b *testing.B) {

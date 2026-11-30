@@ -89,8 +89,9 @@ var customerMutations = map[string]bool{
 }
 
 // mutationGate refuses a mutation the viewer may not run before any of it
-// runs. It is not @requiresScopes because velox generates half the mutations
-// and has no way to put a directive on them; an interceptor sees them all.
+// runs. It is not @requiresScopes because a directive guards one field and
+// has to be remembered on the next; the interceptor sees every mutation,
+// including one added later, and refuses it until it is listed.
 var mutationGate = graphql.OperationInterceptorFunc(func(ctx context.Context, oc *graphql.OperationContext, next graphql.OperationHandler) *graphql.Response {
 	v := viewer.From(ctx)
 	if oc.Operation.Operation != ast.Mutation || v.Staff {

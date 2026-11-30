@@ -12,9 +12,9 @@ import (
 
 // On call, the question is which field made a page slow. With a
 // TracerProvider in the graph every resolver is a span and every statement a
-// span beneath the resolver that ran it -- including the eager loads field
-// collection folded into that resolver's query -- and a pure field, which
-// reads what was loaded, is not a span at all.
+// span beneath the resolver that ran it -- an edge read for a whole page
+// included, beneath whichever of the page's resolvers ran the batch -- and a
+// pure field, which reads a column already loaded, is not a span at all.
 func TestScenarioTracesReachFromFieldToSQL(t *testing.T) {
 	sr := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(sr))
@@ -72,6 +72,6 @@ func TestScenarioTracesReachFromFieldToSQL(t *testing.T) {
 		}
 	}
 	if fromCustomers == 0 {
-		t.Error("no statement under Query.customers, which loads the customers and their orders")
+		t.Error("no statement under Query.customers, which loads the customers")
 	}
 }

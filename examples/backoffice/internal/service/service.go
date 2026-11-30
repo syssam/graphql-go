@@ -12,7 +12,7 @@
 // only staff may make calls viewer.RequireStaff, and the rows a viewer may
 // read are narrowed in the query itself -- orders and their lines to the
 // viewer's own, stock rows to those holding inventory:read -- so no path to
-// them, root, edge or eager load, can go around the rule. GraphQL checks the
+// them, root, lookup, edge or federation fetch, can go around the rule. GraphQL checks the
 // same writes a second time, first: mutationGate in authz.go refuses them
 // from the document before anything runs, and refuses a mutation added later
 // until it is listed. How a field is shown -- a masked email, Product.stocks

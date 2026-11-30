@@ -27,7 +27,8 @@ type Tracing struct {
 
 // openSQL opens the database, through otelsql when tracing is on: velox runs
 // every statement through database/sql, so instrumenting there sees them
-// all, eager loads included, under the context of the resolver that asked.
+// all, edge batches included, under the context of the resolver that ran
+// them.
 func openSQL(driver, dsn string, tr Tracing) (*sql.DB, error) {
 	if tr.TracerProvider == nil {
 		return sql.Open(driver, dsn)
