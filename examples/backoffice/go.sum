@@ -68,10 +68,10 @@ github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UV
 github.com/stretchr/testify v1.7.0/go.mod h1:6Fq8oRcR53rry900zMqJjRRixrwX3KX962/h/Wwjteg=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/syssam/velox v1.0.0-rc.1.0.20261130032916-4679565fe316 h1:HQAFiqY50ZMHo7DprMXoOPaibW2ULa36rX8wddSTy7o=
-github.com/syssam/velox v1.0.0-rc.1.0.20261130032916-4679565fe316/go.mod h1:CRmyMA3W16YJt+RAs3rS2+SosQ+dkU4CxDeU49UuZIw=
-github.com/syssam/velox/contrib/graphql v1.0.0-rc.1.0.20261130032916-4679565fe316 h1:8PquDiqvYf9uLBcSyRd+I1By9v7shJSqYn+rftLinig=
-github.com/syssam/velox/contrib/graphql v1.0.0-rc.1.0.20261130032916-4679565fe316/go.mod h1:JxTpWdxzxkWcimdq4EdM5StPoC1uVBSiTiYE6T2S8cs=
+github.com/syssam/velox v1.0.0-rc.1.0.20261130135501-6a3f4a0144c4 h1:Q7sqZLaNaew5OUv6e+gz5AiWXqsDTgoKUBdVppFLFrQ=
+github.com/syssam/velox v1.0.0-rc.1.0.20261130135501-6a3f4a0144c4/go.mod h1:CRmyMA3W16YJt+RAs3rS2+SosQ+dkU4CxDeU49UuZIw=
+github.com/syssam/velox/contrib/graphql v1.0.0-rc.1.0.20261130135501-6a3f4a0144c4 h1:qJhVXq0rP9lS0GnI7Gaz7xr4zVpH5I5IlChC2S14wBE=
+github.com/syssam/velox/contrib/graphql v1.0.0-rc.1.0.20261130135501-6a3f4a0144c4/go.mod h1:JxTpWdxzxkWcimdq4EdM5StPoC1uVBSiTiYE6T2S8cs=
 github.com/vektah/gqlparser/v2 v2.5.59 h1:7BfPIupBJ2yIKxD91/zv30d6chKQkerS4ylKmVy8r4g=
 github.com/vektah/gqlparser/v2 v2.5.59/go.mod h1:JNK+plRwKdXLsF/qPFPe5tE0z4s1WeroD9S5LR8um/Q=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=

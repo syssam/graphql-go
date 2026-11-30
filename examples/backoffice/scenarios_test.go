@@ -241,16 +241,15 @@ func TestScenarioComputedFieldInANestedPageIsDeclaredNotCoded(t *testing.T) {
 	if strings.Count(got, `"totalCents"`) != 15 || strings.Contains(got, `"totalCents":0`) {
 		t.Fatalf("three customers, five orders each, every total non-zero: %s", got)
 	}
-	// customers, their orders (five per customer, in one query), and the
-	// totals: one GROUP BY for all fifteen, or at worst one per customer --
-	// never one per order. velox's edge batch lets a resolver that waited for
-	// another's read report itself running again only once it runs
-	// (gqlcore's load.get), so a graphql-go wave can find the operation idle
-	// in between and flush the totals loader early. That costs a query, not
-	// a wrong total, and is velox's to fix.
+	// customers, their orders (five per customer, in one query), and one
+	// GROUP BY for all fifteen totals. The three pages' totals are asked for
+	// by resolvers that waited on velox's batch of Customer.orders, so this
+	// also holds velox to unparking them before they wake: a waiter that
+	// unparked itself left the operation looking idle, and the loader
+	// flushed one customer's totals alone (a few runs in a hundred).
 	totals := stmtsOn(stmts, "order_items")
-	if len(stmts)-len(totals) != 2 || len(totals) == 0 || len(totals) > 3 {
-		t.Errorf("took %d queries, %d of them totals; want customers, orders and 1 to 3 totals:\n%s",
+	if len(stmts)-len(totals) != 2 || len(totals) != 1 {
+		t.Errorf("took %d queries, %d of them totals; want customers, orders and one GROUP BY:\n%s",
 			len(stmts), len(totals), strings.Join(stmts, "\n"))
 	}
 	for _, q := range totals {

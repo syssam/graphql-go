@@ -256,9 +256,7 @@ Three habits, each because of something velox does:
   edge's own field reads it, so `Order.totalCents` calling `o.Items(ctx)`
   would read each order's items alone. It asks graphql-go's `loader` instead,
   and every total one wave asks for is one `GROUP BY` -- whatever the client
-  selected beside it. Beneath a nested edge it is occasionally one per
-  parent instead: a resolver that waited for velox's batch of the edge counts
-  as running again only once it runs, so the wave can flush in between.
+  selected beside it.
 - **Take a count with a condition**, never a read-then-write:
   `quantity = quantity - n WHERE quantity >= n` (`stock.Take`). Twenty
   concurrent orders for five units place exactly five; velox's
