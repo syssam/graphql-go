@@ -567,7 +567,7 @@ through as before.
   directive definition's own argument are build errors too, alongside the union, enum,
   enum value, scalar, input object, input field and field-argument placements already
   named (`validateAuthDirectives`, `authz_shape.go`).
-- **The Authorizer-error wrapper (`authorizerCause`, `exec.go`) deliberately has no
+- **The Authorizer-error wrapper (`authorizerCauseError`, `exec.go`) deliberately has no
   `Unwrap`.** It supports `errors.Is` so a custom `ErrorPresenter` can still test the
   original cause, but a presenter that walks the chain with `errors.As` looking for an
   `ExtensionsProvider` must not reach the policy backend's own error and merge its

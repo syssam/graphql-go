@@ -205,7 +205,7 @@ field often reports a timeout or cancellation through its own error with no late
 the checkpoint, so `droppedFieldError` calls `recordCancellation` when the dropped error is a
 context error — the first version lost `OPERATION_TIMEOUT` entirely behind a full list
 (`TestMaxErrorsKeepsWhyTheRequestStopped`). Under concurrency a racing field can be presented and
-then dropped at the lock, so a logging presenter may run a few more than n times. Not bounded: a leaf list's per-element failures are gathered into one `elementErrors`
+then dropped at the lock, so a logging presenter may run a few more than n times. Not bounded: a leaf list's per-element failures are gathered into one `elementsError`
 before `fieldError` sees them, so a million failing scalars still allocate a million
 `indexedError`s first.
 

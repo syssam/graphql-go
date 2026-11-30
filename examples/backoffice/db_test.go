@@ -84,6 +84,7 @@ func postgresDatabase(t testing.TB) string {
 
 // testConfig is the app's Config for t: a free port and t's own database.
 func testConfig(t testing.TB) Config {
+	t.Helper()
 	driver, dsn := database(t)
 	return Config{Addr: "127.0.0.1:0", Driver: driver, DSN: dsn}
 }
@@ -91,6 +92,7 @@ func testConfig(t testing.TB) Config {
 // openDB opens another client on t's database, as a test that decorates the
 // app's client does.
 func openDB(t testing.TB, opts ...velox.Option) (*velox.Client, error) {
+	t.Helper()
 	driver, dsn := database(t)
 	return velox.Open(driver, dsn, opts...)
 }

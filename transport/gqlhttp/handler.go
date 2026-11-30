@@ -288,7 +288,7 @@ func (h *Handler) parsePOST(src httpreq.Source, ct *httpreq.ContentType) (reqs [
 func (h *Handler) writeResponse(w http.ResponseWriter, mediaType string, status int, write func(io.Writer) error) {
 	w.Header().Set("Content-Type", mediaType+"; charset=utf-8")
 	w.WriteHeader(status)
-	err, wroteNothing := httpreq.WriteBody(w, write)
+	wroteNothing, err := httpreq.WriteBody(w, write)
 	if err == nil {
 		return
 	}

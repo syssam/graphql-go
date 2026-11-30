@@ -148,7 +148,7 @@ func BenchmarkLazySeqSlice(b *testing.B) {
 	e := newLazySeqExecutor(b)
 	b.ReportAllocs()
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		resp := run(b, e, `{lazySlice{id name}}`, "")
 		resp.Release()
 	}
@@ -158,7 +158,7 @@ func BenchmarkLazySeqLazy(b *testing.B) {
 	e := newLazySeqExecutor(b)
 	b.ReportAllocs()
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		resp := run(b, e, `{lazySeq{id name}}`, "")
 		resp.Release()
 	}

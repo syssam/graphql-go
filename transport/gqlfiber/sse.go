@@ -420,7 +420,7 @@ func (h *sseHandler) writeNext(w io.Writer, resp *graphql.Response) error {
 // serialize before any of it went out. Only a failure after bytes were
 // written -- the client leaving -- is returned.
 func (h *sseHandler) writePayload(w io.Writer, resp *graphql.Response) error {
-	err, wroteNothing := httpreq.WriteBody(w, func(out io.Writer) error {
+	wroteNothing, err := httpreq.WriteBody(w, func(out io.Writer) error {
 		_, err := resp.WriteTo(out)
 		return err
 	})

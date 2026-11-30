@@ -13,7 +13,7 @@ func BenchmarkExecuteTypenameHeavy(b *testing.B) {
 	req := &Request{Query: `{ users { __typename id name friends { __typename id } } }`}
 	b.ReportAllocs()
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		e.Execute(ctx, req).Release()
 	}
 }

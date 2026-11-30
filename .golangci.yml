@@ -9,15 +9,21 @@ linters:
   enable:
     - bodyclose      # the HTTP transports and their tests hold response bodies
     - copyloopvar
+    - errname        # Uber: error types are FooError, sentinels ErrFoo
     - errorlint      # errors.As on *Error and *SubscribeError is load-bearing
+    - gochecknoinits # Uber: avoid init; the library's one says why it exists
     - gocritic
+    - intrange       # range over an int since Go 1.22
     - misspell
     - nilerr
     - noctx
     - perfsprint     # the write path is the point of this project
+    - predeclared    # Uber: do not shadow built-in names
     - revive
+    - thelper        # Google: helpers call t.Helper so failures point at the caller
     - unconvert
     - usestdlibvars
+    - usetesting     # t.Chdir, t.Context, t.TempDir clean up after themselves
 
   settings:
     # The rules below are the checkable delta between this repository and the
@@ -52,6 +58,31 @@ linters:
         - name: bare-return
         - name: import-shadowing
         - name: range-val-address
+        - name: var-naming
+        - name: package-comments
+        - name: error-naming
+        - name: error-return
+        - name: errorf
+        - name: time-naming
+        - name: unexported-return
+        - name: increment-decrement
+        - name: blank-imports
+        - name: dot-imports
+        - name: redefines-builtin-id
+        - name: struct-tag
+        - name: datarace
+        - name: waitgroup-by-value
+        - name: atomic
+    # Only the begin and first checks: a test helper calls t.Helper() first and
+    # takes the testing value first. The name check (tb, not t) is not in either
+    # guide. Benchmark begin is off because every function it reports is a
+    # benchmark body -- benchRun, benchBuild -- that owns the b.Loop and its
+    # timer; b.Helper() there would hide the line a b.Fatal came from.
+    thelper:
+      test: {first: true, name: false, begin: true}
+      tb: {first: true, name: false, begin: true}
+      benchmark: {first: true, name: false, begin: false}
+      fuzz: {first: true, name: false, begin: true}
     staticcheck:
       checks:
         - all
@@ -114,6 +145,21 @@ linters:
       # cancel nothing while reading as though it could.
       - path: benchmarks/buildbench/
         linters: [noctx]
+      # codegen.Diagnostic is public API since gqlc's first release; renaming
+      # it to DiagnosticError for errname would break every caller that
+      # errors.As-es it, for a convention its doc comment already satisfies.
+      - path: ^codegen/diagnostic\.go$
+        linters: [errname]
+      # The schema builder's init sets internal/bindhook, which fed needs and
+      # cannot get any other way; its doc comment gives the reason in full.
+      - path: ^schema\.go$
+        linters: [gochecknoinits]
+      # A gqlc group package's doc comment is in its generated.go, which
+      # golangci-lint skips as generated, so revive sees a package of
+      # resolvers files with no comment and reports one that is there.
+      - path: \.resolvers\.go$
+        text: "package-comments:"
+        linters: [revive]
 
 formatters:
   enable:

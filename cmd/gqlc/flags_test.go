@@ -28,14 +28,7 @@ const flagSDL = "type User { id: ID! name: String! }\ntype Query { users: [User!
 // test that passed absolute paths would not be exercising the documented usage.
 func chdir(t *testing.T, dir string) {
 	t.Helper()
-	prev, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chdir(prev) })
+	t.Chdir(dir)
 }
 
 func TestFlagsNeedNoConfigFile(t *testing.T) {

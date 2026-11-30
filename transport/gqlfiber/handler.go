@@ -239,7 +239,7 @@ func (h *handler) parsePOST(src httpreq.Source, ct *httpreq.ContentType) (reqs [
 func (h *handler) writeResponse(c fiber.Ctx, mediaType string, status int, write func(io.Writer) error) {
 	c.Set("Content-Type", mediaType+"; charset=utf-8")
 	c.Status(status)
-	err, wroteNothing := httpreq.WriteBody(c, write)
+	wroteNothing, err := httpreq.WriteBody(c, write)
 	if err == nil {
 		return
 	}

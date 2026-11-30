@@ -438,7 +438,7 @@ func (c *config) recordSpan(span trace.Span, resp *graphql.Response) {
 			// The message alone, as before: Error() on a *graphql.Error
 			// leads with the path, which the span does not need twice.
 			message := e.Message
-			if code, ok := errors.AsType[codeOnly](err); ok {
+			if code, ok := errors.AsType[codeOnlyError](err); ok {
 				message = string(code)
 			}
 			span.SetStatus(codes.Error, message)
@@ -455,7 +455,7 @@ func (c *config) recordable(err error) error {
 	if c.recordQuery || !errors.As(err, &e) || !quotesClient(e) {
 		return err
 	}
-	return codeOnly(errorCode(e))
+	return codeOnlyError(errorCode(e))
 }
 
 // recordPanic marks a span whose request is unwinding. The executor answers a
@@ -482,10 +482,10 @@ func errorCode(e *graphql.Error) string {
 	return code
 }
 
-// codeOnly stands on a span for an error whose message may not be recorded.
-type codeOnly string
+// codeOnlyError stands on a span for an error whose message may not be recorded.
+type codeOnlyError string
 
-func (c codeOnly) Error() string { return string(c) }
+func (c codeOnlyError) Error() string { return string(c) }
 
 func (c *config) recordMetrics(ctx context.Context, errs int, start time.Time, attrs []attribute.KeyValue) {
 	set := metric.WithAttributes(attrs...)

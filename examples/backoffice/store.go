@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	_ "github.com/lib/pq"
+	_ "github.com/lib/pq" // registers "postgres", one of the two Config.Driver values
 	"go.uber.org/fx"
-	_ "modernc.org/sqlite"
+	_ "modernc.org/sqlite" // registers "sqlite", the default
 
 	"github.com/syssam/graphql-go/examples/backoffice/velox"
 	veloxsql "github.com/syssam/velox/dialect/sql"

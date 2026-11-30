@@ -760,6 +760,7 @@ func TestEquivalence(t *testing.T) {
 	t.Run("a mutation over GET is refused before any interceptor runs", func(t *testing.T) {
 		var seen atomic.Int64
 		servers := newEquivServersWithExecutor(t, func(t *testing.T) *graphql.Executor {
+			t.Helper()
 			return newInterceptedExecutor(t, new(atomic.Int64), func(*graphql.Request) { seen.Add(1) })
 		})
 		headers := map[string]string{"GraphQL-Require-Preflight": "1"}
@@ -779,6 +780,7 @@ func TestEquivalence(t *testing.T) {
 	t.Run("a mutation an interceptor swaps in over GET does not run", func(t *testing.T) {
 		var bumps atomic.Int64
 		servers := newEquivServersWithExecutor(t, func(t *testing.T) *graphql.Executor {
+			t.Helper()
 			return newInterceptedExecutor(t, &bumps, func(req *graphql.Request) {
 				if req.Extensions["docId"] == "m1" {
 					req.Query = `mutation { bump }`

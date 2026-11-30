@@ -465,7 +465,7 @@ func BenchmarkListResultsSlice(b *testing.B) {
 	_, e := newFixtureExecutor(b)
 	b.ReportAllocs()
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		resp := run(b, e, `{users{id name}}`, "")
 		resp.Release()
 	}
@@ -475,7 +475,7 @@ func BenchmarkListResultsSeq(b *testing.B) {
 	_, e := newFixtureExecutor(b)
 	b.ReportAllocs()
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		resp := run(b, e, `{usersSeq{id name}}`, "")
 		resp.Release()
 	}

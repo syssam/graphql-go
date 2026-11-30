@@ -366,6 +366,7 @@ func TestPruneNotesAGoFileItCannotDelete(t *testing.T) {
 func TestGroupPackagesStayOutOfForeignDirectories(t *testing.T) {
 	t.Parallel()
 	base := func(t *testing.T) string {
+		t.Helper()
 		dir := t.TempDir()
 		writeUnder(t, dir, "sdl/query.graphql", "type Query { ping: Boolean }\n")
 		writeUnder(t, dir, "sdl/admin.graphql", "type Admin { id: ID! }\nextend type Query { admin: Admin }\n")

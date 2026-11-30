@@ -11,10 +11,10 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 )
 
-type dbCodedErr struct{ ext map[string]any }
+type dbCodedError struct{ ext map[string]any }
 
-func (e dbCodedErr) Error() string                     { return "pq: relation \"users\" does not exist" }
-func (e dbCodedErr) GraphQLExtensions() map[string]any { return e.ext }
+func (e dbCodedError) Error() string                     { return "pq: relation \"users\" does not exist" }
+func (e dbCodedError) GraphQLExtensions() map[string]any { return e.ext }
 
 // An error from a driver carries SQL, table names or addresses in its text, and the
 // default presenter writes that text to the client. The mask replaces it, keeps the
@@ -69,7 +69,7 @@ func TestMaskingErrorPresenterKeepsErrorsWrittenForTheClient(t *testing.T) {
 // the mask's, and its other entries survive, while the message is still hidden.
 func TestMaskingErrorPresenterHonoursExtensionsOfAnUnrecognisedError(t *testing.T) {
 	t.Parallel()
-	out := MaskingErrorPresenter(context.Background(), dbCodedErr{ext: map[string]any{"code": "CONFLICT", "retry": true}})
+	out := MaskingErrorPresenter(context.Background(), dbCodedError{ext: map[string]any{"code": "CONFLICT", "retry": true}})
 	if out.Message != "internal system error" {
 		t.Errorf("Message = %q, want the mask", out.Message)
 	}
@@ -77,7 +77,7 @@ func TestMaskingErrorPresenterHonoursExtensionsOfAnUnrecognisedError(t *testing.
 		t.Errorf("extensions = %v, want the provider's code and retry kept", out.Extensions)
 	}
 
-	out = MaskingErrorPresenter(context.Background(), dbCodedErr{ext: map[string]any{"retry": true}})
+	out = MaskingErrorPresenter(context.Background(), dbCodedError{ext: map[string]any{"retry": true}})
 	if out.Extensions["code"] != CodeInternal || out.Extensions["retry"] != true {
 		t.Errorf("extensions = %v, want INTERNAL_SERVER_ERROR beside retry", out.Extensions)
 	}

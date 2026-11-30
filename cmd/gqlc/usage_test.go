@@ -196,14 +196,10 @@ func TestCheckFlag(t *testing.T) {
 	}
 
 	// The flag form takes it too.
-	wd, _ := os.Getwd()
-	t.Cleanup(func() { _ = os.Chdir(wd) })
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example\n\ngo 1.27\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(dir); err != nil {
-		t.Fatal(err)
-	}
+	t.Chdir(dir)
 	if err := runTo([]string{"-schema", "schema.graphql", "-out", "graph", "-check"}, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "not current") {
 		t.Fatalf("the flag form's -check said %v", err)
 	}

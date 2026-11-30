@@ -1347,7 +1347,7 @@ func TestAuthorizerCauseExtensionsAreNotMergedAtSubscribe(t *testing.T) {
 
 // TestAuthorizerWrappedCauseStillMatchesErrorsIs proves errors.Is still
 // finds errPolicyDown through fmt.Errorf's %w wrapping and then through
-// authorizerCause, even though authorizerCause has no Unwrap for errors.As
+// authorizerCauseError, even though authorizerCauseError has no Unwrap for errors.As
 // to walk.
 func TestAuthorizerWrappedCauseStillMatchesErrorsIs(t *testing.T) {
 	var presented error

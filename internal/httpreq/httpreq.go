@@ -70,10 +70,10 @@ const FallbackBody = `{"errors":[{"message":"internal system error"}]}`
 // Without this a transport that has already sent its status header answers an
 // unserializable extension with 200 and an empty body, which a client cannot
 // distinguish from success.
-func WriteBody(w io.Writer, write func(io.Writer) error) (err error, wroteNothing bool) {
+func WriteBody(w io.Writer, write func(io.Writer) error) (wroteNothing bool, err error) {
 	cw := &countingWriter{w: w}
 	err = write(cw)
-	return err, err != nil && cw.n == 0
+	return err != nil && cw.n == 0, err
 }
 
 // ErrorStatus is the status of a response that carries errors and no data,
@@ -131,7 +131,7 @@ func WriteBatch(out io.Writer, n int, entry func(i int, w io.Writer) error, warn
 				return err
 			}
 		}
-		err, wroteNothing := WriteBody(out, func(w io.Writer) error { return entry(i, w) })
+		wroteNothing, err := WriteBody(out, func(w io.Writer) error { return entry(i, w) })
 		if err == nil {
 			continue
 		}

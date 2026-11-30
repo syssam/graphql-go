@@ -574,7 +574,7 @@ func TestOneJSONValueAgreesWithJSONValid(t *testing.T) {
 	// Strings long enough to be read a word at a time, with each byte that
 	// matters at each position, among bytes that only look like one in part.
 	for length := 2; length <= 40; length++ {
-		for at := 0; at < length; at++ {
+		for at := range length {
 			for _, special := range []byte{0x00, 0x1f, 0x20, '"', '\\', 0x7f, 0x80, 0xa0, 0xa2, 0xdc, 0xff} {
 				b := bytes.Repeat([]byte{0x21}, length)
 				b[0], b[length-1] = '"', '"'

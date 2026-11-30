@@ -42,7 +42,7 @@ func newTestExecutor(t *testing.T) (*source, *graphql.Executor) {
 			graphql.Field("id", func(m *message) string { return m.ID }),
 			graphql.Field("body", func(m *message) string { return m.Body }),
 			graphql.Resolve("fail", func(context.Context, *message) (string, error) {
-				return "", errBoom{}
+				return "", boomError{}
 			}),
 			// seq reaches its operation only through the context, counts its runs
 			// there and republishes the count as an extension. Both halves fail
@@ -94,9 +94,9 @@ func newTestExecutor(t *testing.T) (*source, *graphql.Executor) {
 	return src, graphql.NewExecutor(s)
 }
 
-type errBoom struct{}
+type boomError struct{}
 
-func (errBoom) Error() string { return "boom" }
+func (boomError) Error() string { return "boom" }
 
 // event is one parsed SSE frame.
 type event struct{ name, data string }

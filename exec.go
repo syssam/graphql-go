@@ -589,7 +589,7 @@ func errorLimitNotice() *Error {
 	return Errorf("Too many errors: further errors were omitted.").WithCode(CodeErrorLimitExceeded)
 }
 
-// authorizerCause holds a non-*Error Authorize failure behind Error's Err
+// authorizerCauseError holds a non-*Error Authorize failure behind Error's Err
 // field so a custom ErrorPresenter can still test the cause with errors.Is
 // (errPolicyDown, for instance), without exposing it to errors.As. Deliberately
 // no Unwrap: DefaultErrorPresenter (and any other presenter) walks the error
@@ -598,18 +598,18 @@ func errorLimitNotice() *Error {
 // error's type carries -- an internal host, a trace ID -- would be merged
 // into the client-visible response right along with it. Do not add Unwrap or
 // As here; that is exactly the leak this type exists to close.
-type authorizerCause struct {
+type authorizerCauseError struct {
 	cause error
 }
 
 // Error deliberately does not return cause's text: it is what the message
 // would be if something stringified Err directly instead of going through
 // Error.Message, so it must carry no more than Message already does.
-func (c *authorizerCause) Error() string { return internalMessage }
+func (c *authorizerCauseError) Error() string { return internalMessage }
 
 // Is delegates to the real cause so errors.Is(presented, errPolicyDown)
 // still works, even though errors.As cannot see past this wrapper.
-func (c *authorizerCause) Is(target error) bool { return errors.Is(c.cause, target) }
+func (c *authorizerCauseError) Is(target error) bool { return errors.Is(c.cause, target) }
 
 // authorizerError prepares an Authorize failure for presentation. An *Error
 // the Authorizer built on purpose passes through. Anything else is typically a
@@ -617,7 +617,7 @@ func (c *authorizerCause) Is(target error) bool { return errors.Is(c.cause, targ
 // address -- and would otherwise reach the client verbatim, both disclosing
 // the address and making an outage look like a denial. It is presented as a
 // generic internal error with the original cause logged in full and kept,
-// behind authorizerCause, for a presenter that wants to test it -- unless it
+// behind authorizerCauseError, for a presenter that wants to test it -- unless it
 // is a recovered panic, which runAuthorizer has already logged.
 func authorizerError(ctx context.Context, err error) *Error {
 	if e, ok := errors.AsType[*Error](err); ok {
@@ -626,7 +626,7 @@ func authorizerError(ctx context.Context, err error) *Error {
 	if _, ok := errors.AsType[*panicError](err); !ok {
 		slog.ErrorContext(ctx, "graphql: authorizer failed", "error", err)
 	}
-	return (&Error{Message: internalMessage, Err: &authorizerCause{cause: err}}).WithCode(CodeInternal)
+	return (&Error{Message: internalMessage, Err: &authorizerCauseError{cause: err}}).WithCode(CodeInternal)
 }
 
 // authorize runs the Authorizer against p's shape and returns the resulting
@@ -847,17 +847,17 @@ type execState struct {
 	cancelled  atomic.Bool
 }
 
-// elementErrors reports errors for nullable list elements that were written
+// elementsError reports errors for nullable list elements that were written
 // as null while the rest of the list succeeded.
-type elementErrors struct {
+type elementsError struct {
 	errs []*indexedError
 }
 
-func (e *elementErrors) Error() string { return fmt.Sprintf("%d list element error(s)", len(e.errs)) }
+func (e *elementsError) Error() string { return fmt.Sprintf("%d list element error(s)", len(e.errs)) }
 
-func (e *elementErrors) add(i int, err error) *elementErrors {
+func (e *elementsError) add(i int, err error) *elementsError {
 	if e == nil {
-		e = &elementErrors{}
+		e = &elementsError{}
 	}
 	e.errs = append(e.errs, &indexedError{i, err})
 	return e
@@ -966,7 +966,7 @@ func (st *execState) fieldError(ctx context.Context, err error, path *pathNode, 
 		st.droppedFieldError(ctx, err)
 		return
 	}
-	if soft, ok := errors.AsType[*elementErrors](err); ok {
+	if soft, ok := errors.AsType[*elementsError](err); ok {
 		for _, ie := range soft.errs {
 			st.fieldError(ctx, ie, path, f, ord)
 		}

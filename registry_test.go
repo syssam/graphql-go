@@ -112,7 +112,7 @@ func TestNestedLeafListShapes(t *testing.T) {
 	// the full index chain.
 	w.Reset()
 	err := leafWriter[[][]int64](t, r, "Int")(w, [][]int64{{1}, {1 << 40, 2}}, parseType("[[Int]!]!"))
-	var soft *elementErrors
+	var soft *elementsError
 	if !errors.As(err, &soft) || len(soft.errs) != 1 || string(w.Bytes()) != "[[1],[null,2]]" {
 		t.Fatalf("nested soft error: %v %s", err, w.Bytes())
 	}

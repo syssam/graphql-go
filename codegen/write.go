@@ -115,8 +115,8 @@ func boundedEach(n int, fn func(i int)) {
 // gqlc's own output does not need it: an interrupted write leaves a file that
 // is empty or headed as gqlc's, and the next generate writes it again.
 func replaceFile(path string, data []byte) (err error) {
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
 	}
 	mode := os.FileMode(0o644)
 	if fi, err := os.Stat(path); err == nil {

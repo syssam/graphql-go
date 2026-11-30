@@ -84,7 +84,7 @@ func benchRun(b *testing.B, e *Executor, q string) {
 	ctx := context.Background()
 	req := &Request{Query: q}
 	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for range b.N {
 		e.Execute(ctx, req).Release()
 	}
 }

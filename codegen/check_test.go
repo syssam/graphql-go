@@ -160,11 +160,7 @@ func TestCheckRefusesWhatGenerateRefuses(t *testing.T) {
 func TestCheckReportIsExact(t *testing.T) {
 	scaffold := map[string]string{"user": "graph/user.Handler", "post": "graph/post.Handler"}
 	dir, _ := wireFieldModule(t, scaffold, wireFieldDeps)
-	wd, _ := os.Getwd()
-	t.Cleanup(func() { _ = os.Chdir(wd) })
-	if err := os.Chdir(filepath.Dir(dir)); err != nil {
-		t.Fatal(err)
-	}
+	t.Chdir(filepath.Dir(dir))
 	cfg := Config{
 		Dir: filepath.Base(dir), SchemaGlobs: []string{"schema/*.graphql"}, Output: "graph", Package: "hello/graph",
 		Scaffold: scaffold,
@@ -410,16 +406,16 @@ func TestCheckNamesPathsTheSameWayEverywhere(t *testing.T) {
 	t.Parallel()
 	scaffold := map[string]string{"user": "graph/user.Handler", "post": "graph/post.Handler"}
 	dir, _ := wireFieldModule(t, scaffold, wireFieldDeps)
-	real, err := filepath.EvalSymlinks(dir)
+	resolved, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Run("a new directory under an Output spelled another way", func(t *testing.T) {
-		if real == dir {
+		if resolved == dir {
 			t.Skip("the temporary directory is not reached through a link here")
 		}
 		err := Check(context.Background(), Config{
-			Dir: dir, SchemaGlobs: []string{"schema/*.graphql"}, Output: filepath.Join(real, "graph"), Package: "hello/graph",
+			Dir: dir, SchemaGlobs: []string{"schema/*.graphql"}, Output: filepath.Join(resolved, "graph"), Package: "hello/graph",
 			Scaffold: scaffold,
 		}, CheckOptions{})
 		for _, line := range strings.Split(err.Error(), "\n")[1:] {

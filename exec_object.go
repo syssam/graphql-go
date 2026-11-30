@@ -122,7 +122,7 @@ func (st *execState) writeFieldValue(ctx context.Context, w *jsonw.Writer, obj *
 			return true
 		}
 		st.fieldError(ctx, err, path, f, ord)
-		var soft *elementErrors
+		var soft *elementsError
 		return errors.As(err, &soft)
 	}
 

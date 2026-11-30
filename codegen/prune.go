@@ -98,8 +98,8 @@ func pruneList(outDir string, written map[string][]byte, recorded []string) (roo
 	// Walked from Output's real path, for the same reason: WalkDir does not
 	// follow a link at its root, and a linked Output was pruned of nothing.
 	root = outDir
-	if real, err := filepath.EvalSymlinks(outDir); err == nil {
-		root = real
+	if resolved, err := filepath.EvalSymlinks(outDir); err == nil {
+		root = resolved
 	}
 	var candidates []string
 	if err := filepath.WalkDir(root, pruneWalker(root, keys, &candidates)); err != nil {

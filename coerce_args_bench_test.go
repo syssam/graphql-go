@@ -18,6 +18,7 @@ type benchArgs struct {
 }
 
 func benchArgsExec(t testing.TB) *Executor {
+	t.Helper()
 	s, err := NewSchema(SDL(`
 		type Query { rows(first: Int, name: String, tag: String = "t"): String! }
 	`),

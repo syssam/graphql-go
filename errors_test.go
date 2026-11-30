@@ -55,10 +55,10 @@ func TestErrorStringIncludesPath(t *testing.T) {
 	}
 }
 
-type codedErr struct{ msg string }
+type codedError struct{ msg string }
 
-func (e codedErr) Error() string { return e.msg }
-func (e codedErr) GraphQLExtensions() map[string]any {
+func (e codedError) Error() string { return e.msg }
+func (e codedError) GraphQLExtensions() map[string]any {
 	return map[string]any{"code": "CUSTOM", "retry": true}
 }
 
@@ -78,7 +78,7 @@ func TestDefaultErrorPresenterUnwraps(t *testing.T) {
 }
 
 func TestDefaultErrorPresenterMergesExtensions(t *testing.T) {
-	out := DefaultErrorPresenter(context.Background(), fmt.Errorf("ctx: %w", codedErr{"boom"}))
+	out := DefaultErrorPresenter(context.Background(), fmt.Errorf("ctx: %w", codedError{"boom"}))
 	if out.Message != "ctx: boom" {
 		t.Fatalf("Message = %q", out.Message)
 	}

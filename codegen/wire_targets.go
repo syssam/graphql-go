@@ -21,15 +21,15 @@ func (b *builder) wireDir(dir string) (string, error) {
 	if seen && first == dir {
 		return dir, nil
 	}
-	real := onDisk(b.dir, dir)
+	onDiskDir := onDisk(b.dir, dir)
 	switch {
 	case !seen:
-		if real != "" {
-			dir = real
+		if onDiskDir != "" {
+			dir = onDiskDir
 		}
 		b.wire.dirs[fold] = dir
 		return dir, nil
-	case real != "" && samePath(first, dir):
+	case onDiskDir != "" && samePath(first, dir):
 		return first, nil
 	}
 	rel := func(d string) string {

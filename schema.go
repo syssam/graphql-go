@@ -467,6 +467,11 @@ type boundCheck struct {
 	goType     reflect.Type
 }
 
+// init is the library's only one, and it cannot be a constructor call: fed
+// needs to make a schema option, an option is a type only this package can
+// construct, and fed cannot import this package's unexported names. The
+// hooks are set before any importer's code runs and never change after, so
+// no ordering between packages can observe them nil.
 func init() {
 	bindhook.ObjectBoundTo = func(what, name string, t reflect.Type) any {
 		return schemaOptionFunc(func(b *schemaBuilder) {

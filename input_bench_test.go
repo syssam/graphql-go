@@ -295,6 +295,7 @@ type benchWideArgs struct {
 }
 
 func benchInputExec(t testing.TB, seen func(any)) *Executor {
+	t.Helper()
 	s, err := NewSchema(SDL(benchWhereSDL),
 		Input[benchWhere]("Where", ZeroForNull()),
 		Input[benchWide]("Wide", ZeroForNull()),

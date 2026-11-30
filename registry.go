@@ -254,14 +254,14 @@ func (r *registry) addLeafShape(name string, nullable []bool, a leafAdapters) {
 
 // listWriter lifts an element writer to a slice writer. Element failures
 // inside a list with nullable elements null out only that element; the
-// collected errors are returned as elementErrors after the list has been
+// collected errors are returned as elementsError after the list has been
 // written in full. Failures under a non-null element type abort the list.
 func listWriter[V any](elem func(*jsonw.Writer, V, *ast.Type) error) func(*jsonw.Writer, []V, *ast.Type) error {
 	return func(w *jsonw.Writer, v []V, t *ast.Type) error {
 		if v == nil {
 			return writeNilList(w, t)
 		}
-		var soft *elementErrors
+		var soft *elementsError
 		w.BeginArray()
 		for i, e := range v {
 			m := w.Mark()
@@ -292,8 +292,8 @@ func writeNilList(w *jsonw.Writer, t *ast.Type) error {
 // listElementFailed handles element i of a list of type t failing with err
 // after it began writing at m. It returns the list's collected soft errors,
 // or the error that aborts the list.
-func listElementFailed(w *jsonw.Writer, m jsonw.Mark, soft *elementErrors, i int, err error, t *ast.Type) (*elementErrors, error) {
-	if nested, ok := errors.AsType[*elementErrors](err); ok {
+func listElementFailed(w *jsonw.Writer, m jsonw.Mark, soft *elementsError, i int, err error, t *ast.Type) (*elementsError, error) {
+	if nested, ok := errors.AsType[*elementsError](err); ok {
 		// The element is a list that already nulled its own failing
 		// members; keep it and re-index the collected errors.
 		for _, ie := range nested.errs {

@@ -251,11 +251,11 @@ func TestScaffoldReplacesTheAuthorsFileWhole(t *testing.T) {
 	if err := generate(); err != nil {
 		t.Fatal(err)
 	}
-	real := filepath.Join(dir, "impl", "user.resolvers.go")
-	if err := os.Chmod(real, 0o640); err != nil {
+	resolvers := filepath.Join(dir, "impl", "user.resolvers.go")
+	if err := os.Chmod(resolvers, 0o640); err != nil {
 		t.Fatal(err)
 	}
-	before, err := os.Stat(real)
+	before, err := os.Stat(resolvers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,11 +263,11 @@ func TestScaffoldReplacesTheAuthorsFileWhole(t *testing.T) {
 	if err := generate(); err != nil {
 		t.Fatal(err)
 	}
-	after, err := os.Stat(real)
+	after, err := os.Stat(resolvers)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(readFile(t, real), "UserFriends") {
+	if !strings.Contains(readFile(t, resolvers), "UserFriends") {
 		t.Fatal("no stub was appended, so nothing was rewritten")
 	}
 	if os.SameFile(before, after) {
@@ -283,17 +283,17 @@ func TestScaffoldReplacesTheAuthorsFileWhole(t *testing.T) {
 	// Kept elsewhere and linked into the package: the file behind the link
 	// is replaced, and the link is left as the author made it.
 	kept := filepath.Join(dir, "kept.go.txt")
-	if err := os.Rename(real, kept); err != nil {
+	if err := os.Rename(resolvers, kept); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(kept, real); err != nil {
+	if err := os.Symlink(kept, resolvers); err != nil {
 		t.Skipf("no symlinks here: %v", err)
 	}
 	writeFiles(t, dir, map[string]string{"schema/user.graphql": strings.Replace(scaffoldUserSDL, "name: String!", "name: String! friends: [User!]! followers: [User!]!", 1)})
 	if err := generate(); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Lstat(real); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+	if fi, err := os.Lstat(resolvers); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("the link was replaced by a file (%v)", err)
 	}
 	if !strings.Contains(readFile(t, kept), "UserFollowers") {
