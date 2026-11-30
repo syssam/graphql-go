@@ -59,7 +59,7 @@ func (b *builder) emitResolver(group string) string {
 		// carries the field's SDL description, as a gRPC service interface
 		// carries the .proto comments.
 		fmt.Fprintf(&body, "\t// %s resolves %s.\n", m.name, m.coord)
-		if doc := strings.TrimSpace(m.doc); doc != "" {
+		if doc := strings.TrimSpace(commentText(m.doc)); doc != "" {
 			body.WriteString("\t//\n")
 			for line := range strings.SplitSeq(doc, "\n") {
 				body.WriteString(strings.TrimRight("\t// "+line, " ") + "\n")
@@ -69,6 +69,14 @@ func (b *builder) emitResolver(group string) string {
 	}
 	body.WriteString("}\n")
 	return body.String()
+}
+
+// commentText is SDL text made safe inside a Go comment. gqlparser keeps a
+// description's bytes as written, and Go's scanner refuses three things in
+// any comment -- invalid UTF-8, a NUL and a byte order mark -- so each
+// becomes U+FFFD rather than a file go/format cannot read.
+func commentText(s string) string {
+	return strings.NewReplacer("\x00", "\uFFFD", "\uFEFF", "\uFFFD").Replace(strings.ToValidUTF8(s, "\uFFFD"))
 }
 
 // resolverSig is one method of a group's Resolver interface.

@@ -25,6 +25,11 @@ func FuzzRender(f *testing.F) {
 		"\"\"\"\n// line\n/* block\n\"\"\"\nenum Status { ACTIVE \"\"\"*/\"\"\" INACTIVE }\ntype Query { s: Status }",
 		"type Query { node: Int } type Mutation { node: Int }",
 		"type Query {\n  \"\"\"\n  first line\n  second line\n  \"\"\"\n  a(x: Int): Int\n}",
+		// A description's bytes reach a Go comment, where the scanner refuses
+		// invalid UTF-8, a NUL and a byte order mark.
+		"type A{\"\xca\"A(A:String):Int}",
+		"type Query { \"a\\u0000b\" a(x: Int): Int }",
+		"type Query { \"a\ufeffb\" a(x: Int): Int }",
 	} {
 		f.Add(seed)
 	}
