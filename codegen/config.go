@@ -236,13 +236,14 @@ type Config struct {
 	// -- with graphql.Inline(), so it runs in its parent's goroutine instead of
 	// on one of its own.
 	//
-	// For an ORM with field collection these methods answer from edges loaded
-	// with the parent, and a goroutine per list element was the largest cost
-	// of a page: on a fifty-order page with each order's customer and items,
-	// inline was 1.9x faster end to end. The price is that an accessor which
-	// does query -- a parent loaded without collection -- queries once per row
-	// in sequence rather than concurrently. Methods with arguments, such as a
-	// Relay connection that may page per row, are left concurrent.
+	// Where the ORM reads an edge once for a whole page, these methods find it
+	// loaded or wait on that one read, so a goroutine per list element buys
+	// nothing: on examples/backoffice's fifty-order page, with each order's
+	// customer and items, it took a request from 2.2ms to 1.8ms and 6.8k
+	// allocations to 5.9k. The price is that an accessor which reads its own
+	// row's edge alone queries once per row in sequence rather than
+	// concurrently. Methods with arguments, such as a Relay connection that
+	// may page per row, are left concurrent.
 	InlineAccessors bool
 	// Inline names fields, as schema coordinates ("Order.totalCents"), whose
 	// resolver runs in its parent's goroutine: one the author knows answers
