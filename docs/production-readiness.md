@@ -37,7 +37,7 @@ Everything below is what makes that fork cheap.
 | Federation (Apollo router), including gqlc-generated subgraphs | `fed/` (`SubgraphFS`), gqlc `federation: true`; `examples/backoffice`'s `store.Entities` answers a router's batch in one query per type |
 | Graceful drain of HTTP, SSE and WebSocket | `transport/drain` |
 | Introspection off in production | `DisableIntrospection()` |
-| N+1 prevention without DataLoaders for edges | velox field collection, now engine-neutral |
+| N+1 prevention without DataLoaders for edges | velox reads an edge once for a whole page; `examples/backoffice` hands it the rows (`veloxgql.Batch`) and a test counts the queries |
 | PostgreSQL and MySQL | velox CI runs its dialect matrix; the combined example runs its suite on PostgreSQL in CI |
 | Supply chain | `govulncheck` in CI for every module; root package depends only on gqlparser |
 
@@ -46,8 +46,11 @@ Everything below is what makes that fork cheap.
 Each of these was wrong, silently, until a test shaped like production traffic
 ran:
 
-- A computed field over an edge answered **0** once field collection narrowed
-  the edge's columns (velox, fixed; `Map(...).Loads` declares it now).
+- A computed field over an edge answered **0** once the ORM narrowed the
+  edge's columns to the selection (velox, fixed; velox2 reads every column
+  for a selection that holds a `graphql.Resolvers` field, and a resolver
+  handed rows through `veloxgql.Batch` sees zero in a column it did not
+  select).
 - A **foreign-key violation on PostgreSQL** was reported as a duplicate: the
   example matched SQLite's message text (fixed; the CI job above found it).
 - `database/sql`'s default pool spent **9% of CPU** reconnecting on PostgreSQL
