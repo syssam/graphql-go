@@ -172,6 +172,8 @@ graphql: func (s Selection) Collect[T any](fn func(SelectedField) T) []T
 graphql: func (s Selection) Fields() iter.Seq[SelectedField]
 graphql: func (s Selection) ForType(typeName string) Selection
 graphql: func (s Selection) Has(name string) bool
+graphql: func (s Selection) Includes(typeName string) bool
+graphql: func (s Selection) IsAbstract() bool
 graphql: func (s Selection) IsEmpty() bool
 graphql: func (s Selection) Sub(name string) (Selection, bool)
 graphql: func (w *WaveCoordinator) OnReady(fn func())

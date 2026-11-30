@@ -188,6 +188,41 @@ func TestSelectionForTypeSplitsAnAbstractSelection(t *testing.T) {
 	}
 }
 
+// IsAbstract and Includes let an ORM tell, from the selection alone, whether
+// a field returns a union or interface and whether its own type is a member,
+// without the schema. A member no fragment names is still a member: its
+// value is still answered, with whatever applies to it (here __typename).
+func TestSelectionIsAbstractAndIncludesItsPossibleTypes(t *testing.T) {
+	var mu sync.Mutex // search and user resolve concurrently
+	sel := map[string]Selection{}
+	s, err := NewSchema(SDL(fixtureSDL), newFixture().options()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewExecutor(s, WithFieldInterceptor(FieldInterceptorFunc(
+		func(ctx context.Context, fc *FieldContext, next FieldHandler) (any, error) {
+			mu.Lock()
+			sel[fc.Field.Name] = fc.Selection()
+			mu.Unlock()
+			return next(ctx)
+		})))
+	run(t, e, `{ search(term: "a") { __typename ... on User { name } } user(id: "1") { name } }`, "")
+
+	search, user := sel["search"], sel["user"]
+	if !search.IsAbstract() || user.IsAbstract() || (Selection{}).IsAbstract() {
+		t.Errorf("IsAbstract: search %v, user %v, zero %v; want true, false, false",
+			search.IsAbstract(), user.IsAbstract(), (Selection{}).IsAbstract())
+	}
+	for name, want := range map[string]bool{"User": true, "Post": true, "Node": false, "Dog": false} {
+		if got := search.Includes(name); got != want {
+			t.Errorf("search.Includes(%q) = %v, want %v", name, got, want)
+		}
+	}
+	if user.Includes("User") {
+		t.Error("a concrete selection names no type, so Includes is false")
+	}
+}
+
 // A FieldInterceptor that enforces a rule over what the client SENT (a readonly
 // input key, a filter on a hidden column) cannot use the decoded argument struct:
 // it cannot name it, and it cannot tell an omitted key from one sent as null.

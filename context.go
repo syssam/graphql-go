@@ -467,6 +467,26 @@ func (s Selection) ForType(typeName string) Selection {
 	return Selection{set: s.set.byType[typeName]}
 }
 
+// IsAbstract reports whether the selection is beneath a field that returns
+// an interface or a union, so that what applies depends on the value's
+// object type (ForType). It is false for a leaf and for a concrete parent.
+func (s Selection) IsAbstract() bool {
+	return s.set != nil && s.set.byType != nil
+}
+
+// Includes reports whether typeName is one of the possible object types of
+// an abstract parent, whether or not any fragment selects on it. It is false
+// for a concrete parent, whose one type a Selection does not name: an ORM
+// asking which columns a value of its type needs reads a concrete selection
+// as it is and an abstract one through ForType when Includes holds.
+func (s Selection) Includes(typeName string) bool {
+	if !s.IsAbstract() {
+		return false
+	}
+	_, ok := s.set.byType[typeName]
+	return ok
+}
+
 // Sub returns the selection beneath the named field. The second result is
 // false when the field is not selected or is a leaf.
 func (s Selection) Sub(name string) (Selection, bool) {
