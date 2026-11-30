@@ -76,7 +76,7 @@ models:
 
 func gqlgenResolvers(n int) string {
 	var b strings.Builder
-	b.WriteString(header("gen"))
+	b.WriteString(header("gen", "Package gen implements gqlgen's resolver root over the shared dataset."))
 	fmt.Fprintf(&b, `import (
 	"context"
 

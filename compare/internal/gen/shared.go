@@ -96,10 +96,7 @@ type %[1]sEdge struct {
 	Node   *%[1]s
 }
 
-var (
-	all%[1]s  []*%[1]s
-	by%[1]sID = map[string]*%[1]s{}
-)
+var all%[1]s, by%[1]sID = rows%[1]s()
 
 // Get%[1]s returns the record with this id, or nil.
 func Get%[1]s(id string) *%[1]s { return by%[1]sID[id] }
@@ -152,9 +149,11 @@ func Conn%[1]s(first int) *%[1]sConnection {
 	return &%[1]sConnection{TotalCount: len(all%[1]s), Nodes: rows}
 }
 
-func init() {
-	all%[1]s = make([]*%[1]s, %[4]d)
-	for i := range all%[1]s {
+// rows%[1]s builds the fixed dataset, in order and indexed by id.
+func rows%[1]s() ([]*%[1]s, map[string]*%[1]s) {
+	all := make([]*%[1]s, %[4]d)
+	byID := make(map[string]*%[1]s, len(all))
+	for i := range all {
 		id := strconv.Itoa(i)
 		desc := "description of %[1]s " + id
 		up := Epoch.Add(time.Duration(i) * time.Hour)
@@ -170,9 +169,10 @@ func init() {
 			Tags:        []string{"a", "b"},
 			ownerIdx:    i,
 		}
-		all%[1]s[i] = v
-		by%[1]sID[id] = v
+		all[i] = v
+		byID[id] = v
 	}
+	return all, byID
 }
 `, name, owner, child, rowsPerEntity)
 	}

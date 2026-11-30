@@ -41,7 +41,7 @@ func writeGraphQLGo(root string, n int) error {
 
 func graphqlGoResolvers(n int) string {
 	var b strings.Builder
-	b.WriteString(header("gen"))
+	b.WriteString(header("gen", ""))
 
 	imports := []string{`"context"`, "", `"github.com/syssam/graphql-go"`, `"` + ModulePath + `/shared"`}
 	for i := range n {
@@ -105,7 +105,7 @@ func (Resolver) %[1]sEdgeNode(_ context.Context, obj *shared.%[1]sEdge) (*shared
 }
 
 func (Resolver) %[1]s(_ context.Context, args %[4]s.%[1]sArgs) (*shared.%[1]s, error) {
-	return shared.Get%[1]s(string(args.ID)), nil
+	return shared.Get%[1]s(args.ID), nil
 }
 
 func (Resolver) %[1]ss(_ context.Context, args %[4]s.%[1]ssArgs) (*shared.%[1]sConnection, error) {
@@ -119,7 +119,7 @@ func (Resolver) Create%[1]s(_ context.Context, args %[4]s.Create%[1]sArgs) (*sha
 }
 
 func (Resolver) Update%[1]s(_ context.Context, args %[4]s.Update%[1]sArgs) (*shared.%[1]s, error) {
-	src := shared.Get%[1]s(string(args.ID))
+	src := shared.Get%[1]s(args.ID)
 	if src == nil {
 		return nil, nil
 	}
@@ -131,14 +131,14 @@ func (Resolver) Update%[1]s(_ context.Context, args %[4]s.Update%[1]sArgs) (*sha
 }
 
 func (Resolver) Delete%[1]s(_ context.Context, args %[4]s.Delete%[1]sArgs) (bool, error) {
-	return shared.Get%[1]s(string(args.ID)) != nil, nil
+	return shared.Get%[1]s(args.ID) != nil, nil
 }
 `, name, owner, child, pkg)
 	}
 
 	fmt.Fprintf(&b, `
 func (Resolver) Node(_ context.Context, args prelude.NodeArgs) (any, error) {
-	if v := shared.Get%[1]s(string(args.ID)); v != nil {
+	if v := shared.Get%[1]s(args.ID); v != nil {
 		return v, nil
 	}
 	return nil, nil

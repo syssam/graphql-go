@@ -101,14 +101,18 @@ linters:
     # and listing it makes golangci-lint warn on every run.
 
   exclusions:
+    # Generated code is linted. What gqlc and compare/internal/gen write is
+    # this repository's output, and a generator that emits a shadowed
+    # built-in or an undocumented export puts it in every consumer's tree;
+    # golangci-lint's default skips any file marked "Code generated", which
+    # hid exactly that. Only other projects' generators are excluded, by path,
+    # because their output can be fixed only upstream.
+    generated: disable
+    paths:
+      - ^examples/backoffice/velox/                                   # velox
+      - ^benchmarks/graph/(generated|models|schema\.resolvers)\.go$   # gqlgen
+      - ^compare/gqlgen/gen/exec/                                     # gqlgen
     rules:
-      # Generated code is emitted by codegen and formatted by go/format; it is
-      # not hand-maintained, and linting it reports on the generator rather
-      # than on anything anyone can edit.
-      - path: (^|/)generated\.go$
-        linters: [revive, gocritic, perfsprint, errcheck]
-      - path: (^|/)models\.go$
-        linters: [revive]
       # Off in tests, each for a reason of its own.
       #
       # errcheck, bodyclose, noctx: tests build throwaway servers, sockets and
@@ -154,9 +158,10 @@ linters:
       # cannot get any other way; its doc comment gives the reason in full.
       - path: ^schema\.go$
         linters: [gochecknoinits]
-      # A gqlc group package's doc comment is in its generated.go, which
-      # golangci-lint skips as generated, so revive sees a package of
-      # resolvers files with no comment and reports one that is there.
+      # revive does not count a package comment that is in a generated file,
+      # and a gqlc group package's is in its generated.go, so the hand-owned
+      # resolvers file beside it is reported for a comment the package has.
+      # (Confirmed by renaming the generated marker: the report goes away.)
       - path: \.resolvers\.go$
         text: "package-comments:"
         linters: [revive]
