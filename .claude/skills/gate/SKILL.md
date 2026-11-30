@@ -24,15 +24,23 @@ only).
 4. **Allocation baseline**, without `-race`, which changes allocation counts:
    `go test -run TestAllocationBaseline .` More allocations fail the gate; fewer are logged.
    Run `-update-allocs` only for a deliberate improvement, and say that you did.
-5. **Lint, in every module.** CI lints only the root:
+5. **Lint, in every module**, as CI does. Every module reports `0 issues`, generated code
+   included (gqlc's and compare's own; velox and gqlgen output is excluded by path), so any
+   finding is new:
    ```sh
-   for m in . benchmarks compare lint; do (cd $m && echo "== $m" && golangci-lint run ./...); done
+   for m in $(find . -name go.mod -not -path './ref/*' -not -path '*/.claude/*' | sed 's|/go.mod$||'); do
+     (cd $m && echo "== $m" && golangci-lint run --allow-parallel-runners ./...)
+   done
    ```
-   `benchmarks/` and `compare/` carry known pre-existing findings (18 and 4). Report them as
-   pre-existing, and call a finding new only if it is on a line this change touched.
-6. **gqlvet** (the `GetOrSet` analyzer):
+   Without `--allow-parallel-runners`, an editor's golangci-lint holding the lock makes each
+   run exit with "parallel golangci-lint is running" and no findings -- read the last line,
+   not just the absence of findings.
+6. **gqlvet** (the `GetOrSet` analyzer), in every module:
    ```sh
-   T=$(mktemp -d) && (cd lint && go build -o "$T/gqlvet" ./cmd/gqlvet) && "$T/gqlvet" ./...
+   T=$(mktemp -d) && (cd lint && go build -o "$T/gqlvet" ./cmd/gqlvet)
+   for m in $(find . -name go.mod -not -path './ref/*' -not -path '*/.claude/*' | sed 's|/go.mod$||'); do
+     (cd $m && "$T/gqlvet" ./... && echo "== $m ok")
+   done
    ```
 
 Run independent steps in parallel where the shell allows. Finish with a table with columns

@@ -142,6 +142,14 @@ like if the thing under test were broken:
   out of the fuzz job in silence. `git diff --quiet` does not see untracked files, so a
   generated file never committed was not stale. Each is asserted now: the PASS line, a listing
   per package that declares a target, `git status --porcelain`.
+- **Lint that never read generated code.** golangci-lint skips every file marked `Code
+  generated`, so the output of this repository's own generators had never been linted while
+  every module reported `0 issues`. gqlc's turned out clean (its 14 committed files and the 603
+  it writes for buildbench's 300-entity schema); `compare/internal/gen`'s carried 102
+  findings. `exclusions.generated: disable` now, with only velox and gqlgen output excluded
+  by path. A neighbouring trap while finding it: a second golangci-lint holding the lock makes
+  a run exit "parallel golangci-lint is running" with no findings, which read as clean with
+  stderr discarded -- the gate skill passes `--allow-parallel-runners`.
 - **CI weaker than its mirror.** The mirror proved the backoffice suite ran on PostgreSQL and
   the workflow did not, though the mirror exists to fail when CI would. A step hardened in one
   belongs in the other; `BACKOFFICE_REQUIRE_POSTGRES` makes the SQLite fallback a failure in
