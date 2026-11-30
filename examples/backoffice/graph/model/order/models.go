@@ -4,12 +4,12 @@
 package order
 
 type PlaceOrderInput struct {
-	CustomerID  int                   `graphql:"customerID"`
-	WarehouseID int                   `graphql:"warehouseID"`
-	Items       []PlaceOrderItemInput `graphql:"items"`
+	CustomerID  int64                  `graphql:"customerID"`
+	WarehouseID int64                  `graphql:"warehouseID"`
+	Items       []*PlaceOrderItemInput `graphql:"items"`
 }
 
 type PlaceOrderItemInput struct {
-	ProductID int `graphql:"productID"`
-	Quantity  int `graphql:"quantity"`
+	ProductID int64 `graphql:"productID"`
+	Quantity  int   `graphql:"quantity"`
 }

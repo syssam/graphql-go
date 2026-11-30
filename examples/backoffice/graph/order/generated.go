@@ -8,44 +8,41 @@ import (
 	"time"
 
 	"github.com/syssam/graphql-go"
-	ordermodel "github.com/syssam/graphql-go/examples/backoffice/graph/model/order"
-	entity "github.com/syssam/graphql-go/examples/backoffice/velox/entity"
-	filter "github.com/syssam/graphql-go/examples/backoffice/velox/filter"
-	order "github.com/syssam/graphql-go/examples/backoffice/velox/order"
-	gqlrelay "github.com/syssam/velox/contrib/graphql/gqlrelay"
+	"github.com/syssam/graphql-go/examples/backoffice/graph/model/order"
+	veloxgen "github.com/syssam/graphql-go/examples/backoffice/veloxgen"
+	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
 type PlaceOrderArgs struct {
-	Input ordermodel.PlaceOrderInput `graphql:"input"`
+	Input order.PlaceOrderInput `graphql:"input"`
 }
 
 type PayOrderArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 type ShipOrderArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 type CancelOrderArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 type DeleteOrderArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 type OrdersArgs struct {
-	After   *gqlrelay.Cursor        `graphql:"after"`
-	First   *int                    `graphql:"first"`
-	Before  *gqlrelay.Cursor        `graphql:"before"`
-	Last    *int                    `graphql:"last"`
-	OrderBy *entity.OrderOrder      `graphql:"orderBy"`
-	Where   *filter.OrderWhereInput `graphql:"where"`
+	After  *veloxgql.Cursor          `graphql:"after"`
+	First  *int                      `graphql:"first"`
+	Before *veloxgql.Cursor          `graphql:"before"`
+	Last   *int                      `graphql:"last"`
+	Where  *veloxgen.OrderWhereInput `graphql:"where"`
 }
 
 type OrderArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 // Resolver has a method for each field no Go value answers by itself: every
@@ -56,33 +53,35 @@ type Resolver interface {
 	// Creates a PENDING order and its items at each product's current price, and
 	// takes the quantities out of the warehouse's stock -- all or nothing. A line
 	// the warehouse cannot cover fails the whole order and changes nothing.
-	PlaceOrder(ctx context.Context, args PlaceOrderArgs) (*entity.Order, error)
+	PlaceOrder(ctx context.Context, args PlaceOrderArgs) (*veloxgen.Order, error)
 	// PayOrder resolves Mutation.payOrder.
 	//
 	// PENDING to PAID.
-	PayOrder(ctx context.Context, args PayOrderArgs) (*entity.Order, error)
+	PayOrder(ctx context.Context, args PayOrderArgs) (*veloxgen.Order, error)
 	// ShipOrder resolves Mutation.shipOrder.
 	//
 	// PAID to SHIPPED.
-	ShipOrder(ctx context.Context, args ShipOrderArgs) (*entity.Order, error)
+	ShipOrder(ctx context.Context, args ShipOrderArgs) (*veloxgen.Order, error)
 	// CancelOrder resolves Mutation.cancelOrder.
 	//
 	// PENDING or PAID to CANCELLED, returning the items to the warehouse's stock.
-	CancelOrder(ctx context.Context, args CancelOrderArgs) (*entity.Order, error)
+	CancelOrder(ctx context.Context, args CancelOrderArgs) (*veloxgen.Order, error)
 	// DeleteOrder resolves Mutation.deleteOrder.
 	//
 	// Deletes a CANCELLED order and its items. Any other order is a record of a sale.
-	DeleteOrder(ctx context.Context, args DeleteOrderArgs) (int, error)
+	DeleteOrder(ctx context.Context, args DeleteOrderArgs) (int64, error)
 	// OrderTotalCents resolves Order.totalCents.
 	//
 	// Sum of quantity times unit price over the items.
-	OrderTotalCents(ctx context.Context, obj *entity.Order) (int, error)
+	OrderTotalCents(ctx context.Context, obj *veloxgen.Order) (int, error)
 	// Orders resolves Query.orders.
-	Orders(ctx context.Context, args OrdersArgs) (*entity.OrderConnection, error)
+	//
+	// The connection to the Order nodes, filtered by where, ordered by the key, and paged by the other arguments.
+	Orders(ctx context.Context, args OrdersArgs) (*veloxgen.OrderConnection, error)
 	// Order resolves Query.order.
 	//
 	// The Order with this id, or null if there is none.
-	Order(ctx context.Context, args OrderArgs) (*entity.Order, error)
+	Order(ctx context.Context, args OrderArgs) (*veloxgen.Order, error)
 }
 
 // Bindings registers the order group's types and fields, calling r for each
@@ -90,51 +89,55 @@ type Resolver interface {
 // ValidateSchema can pass nil.
 func Bindings(r Resolver) graphql.SchemaOption {
 	return graphql.Options(
-		graphql.EnumMarshaler[entity.OrderOrderField]("OrderOrderField"),
-		graphql.EnumMarshaler[order.Status]("OrderStatus"),
-		graphql.Input[entity.OrderOrder]("OrderOrder", graphql.ZeroForNull()),
-		graphql.Input[filter.OrderWhereInput]("OrderWhereInput", graphql.ZeroForNull()),
-		graphql.Input[ordermodel.PlaceOrderInput]("PlaceOrderInput", graphql.ZeroForNull()),
-		graphql.Input[ordermodel.PlaceOrderItemInput]("PlaceOrderItemInput", graphql.ZeroForNull()),
-		graphql.Object[entity.Order]("Order",
-			graphql.Field("id", func(v *entity.Order) int { return v.ID }),
-			graphql.Field("createdAt", func(v *entity.Order) time.Time { return v.CreatedAt }),
-			graphql.Field("updatedAt", func(v *entity.Order) time.Time { return v.UpdatedAt }),
-			graphql.Field("status", func(v *entity.Order) order.Status { return v.Status }),
-			graphql.Resolve("customer", func(ctx context.Context, v *entity.Order) (*entity.Customer, error) { return v.Customer(ctx) }, graphql.Inline()),
-			graphql.Resolve("warehouse", func(ctx context.Context, v *entity.Order) (*entity.Warehouse, error) { return v.Warehouse(ctx) }, graphql.Inline()),
-			graphql.Resolve("items", func(ctx context.Context, v *entity.Order) ([]*entity.OrderItem, error) { return v.Items(ctx) }, graphql.Inline()),
-			graphql.Resolve("totalCents", func(ctx context.Context, v *entity.Order) (int, error) { return r.OrderTotalCents(ctx, v) }, graphql.Inline()),
+		graphql.EnumMarshaler[veloxgen.OrderStatus]("OrderStatus"),
+		graphql.Input[veloxgen.OrderWhereInput]("OrderWhereInput", graphql.ZeroForNull()),
+		graphql.Input[order.PlaceOrderInput]("PlaceOrderInput", graphql.ZeroForNull()),
+		graphql.Input[order.PlaceOrderItemInput]("PlaceOrderItemInput", graphql.ZeroForNull()),
+		graphql.Object[veloxgen.Order]("Order",
+			graphql.Field("id", func(v *veloxgen.Order) int64 { return v.ID }),
+			graphql.Field("createdAt", func(v *veloxgen.Order) time.Time { return v.CreatedAt }),
+			graphql.Field("updatedAt", func(v *veloxgen.Order) time.Time { return v.UpdatedAt }),
+			graphql.Field("status", func(v *veloxgen.Order) veloxgen.OrderStatus { return v.Status }),
+			graphql.Resolve("customer", func(ctx context.Context, v *veloxgen.Order) (*veloxgen.Customer, error) { return v.Customer(ctx) }, graphql.Inline()),
+			graphql.Resolve("warehouse", func(ctx context.Context, v *veloxgen.Order) (*veloxgen.Warehouse, error) { return v.Warehouse(ctx) }, graphql.Inline()),
+			graphql.Resolve("items", func(ctx context.Context, v *veloxgen.Order) ([]*veloxgen.OrderItem, error) { return v.Items(ctx) }, graphql.Inline()),
+			graphql.Resolve("totalCents", func(ctx context.Context, v *veloxgen.Order) (int, error) { return r.OrderTotalCents(ctx, v) }),
 		),
-		graphql.Object[entity.OrderConnection]("OrderConnection",
-			graphql.Field("edges", func(v *entity.OrderConnection) []*entity.OrderEdge { return v.Edges }),
-			graphql.Field("pageInfo", func(v *entity.OrderConnection) gqlrelay.PageInfo { return v.PageInfo }),
-			graphql.Field("totalCount", func(v *entity.OrderConnection) int { return v.TotalCount }),
+		graphql.Object[veloxgen.OrderConnection]("OrderConnection",
+			graphql.Resolve("edges", func(ctx context.Context, v *veloxgen.OrderConnection) ([]*veloxgen.OrderEdge, error) {
+				return v.Edges(ctx)
+			}, graphql.Inline()),
+			graphql.Resolve("pageInfo", func(ctx context.Context, v *veloxgen.OrderConnection) (*veloxgql.PageInfo, error) {
+				return v.PageInfo(ctx)
+			}, graphql.Inline()),
+			graphql.Resolve("totalCount", func(ctx context.Context, v *veloxgen.OrderConnection) (int, error) { return v.TotalCount(ctx) }, graphql.Inline()),
 		),
-		graphql.Object[entity.OrderEdge]("OrderEdge",
-			graphql.Field("node", func(v *entity.OrderEdge) *entity.Order { return v.Node }),
-			graphql.Field("cursor", func(v *entity.OrderEdge) gqlrelay.Cursor { return v.Cursor }),
+		graphql.Object[veloxgen.OrderEdge]("OrderEdge",
+			graphql.Field("node", func(v *veloxgen.OrderEdge) *veloxgen.Order { return v.Node }),
+			graphql.Field("cursor", func(v *veloxgen.OrderEdge) veloxgql.Cursor { return v.Cursor }),
 		),
 		graphql.Query(
-			graphql.ResolveArgs("orders", func(ctx context.Context, _ graphql.Root, a OrdersArgs) (*entity.OrderConnection, error) {
+			graphql.ResolveArgs("orders", func(ctx context.Context, _ graphql.Root, a OrdersArgs) (*veloxgen.OrderConnection, error) {
 				return r.Orders(ctx, a)
 			}),
-			graphql.ResolveArgs("order", func(ctx context.Context, _ graphql.Root, a OrderArgs) (*entity.Order, error) { return r.Order(ctx, a) }),
+			graphql.ResolveArgs("order", func(ctx context.Context, _ graphql.Root, a OrderArgs) (*veloxgen.Order, error) {
+				return r.Order(ctx, a)
+			}),
 		),
 		graphql.Mutation(
-			graphql.ResolveArgs("placeOrder", func(ctx context.Context, _ graphql.Root, a PlaceOrderArgs) (*entity.Order, error) {
+			graphql.ResolveArgs("placeOrder", func(ctx context.Context, _ graphql.Root, a PlaceOrderArgs) (*veloxgen.Order, error) {
 				return r.PlaceOrder(ctx, a)
 			}),
-			graphql.ResolveArgs("payOrder", func(ctx context.Context, _ graphql.Root, a PayOrderArgs) (*entity.Order, error) {
+			graphql.ResolveArgs("payOrder", func(ctx context.Context, _ graphql.Root, a PayOrderArgs) (*veloxgen.Order, error) {
 				return r.PayOrder(ctx, a)
 			}),
-			graphql.ResolveArgs("shipOrder", func(ctx context.Context, _ graphql.Root, a ShipOrderArgs) (*entity.Order, error) {
+			graphql.ResolveArgs("shipOrder", func(ctx context.Context, _ graphql.Root, a ShipOrderArgs) (*veloxgen.Order, error) {
 				return r.ShipOrder(ctx, a)
 			}),
-			graphql.ResolveArgs("cancelOrder", func(ctx context.Context, _ graphql.Root, a CancelOrderArgs) (*entity.Order, error) {
+			graphql.ResolveArgs("cancelOrder", func(ctx context.Context, _ graphql.Root, a CancelOrderArgs) (*veloxgen.Order, error) {
 				return r.CancelOrder(ctx, a)
 			}),
-			graphql.ResolveArgs("deleteOrder", func(ctx context.Context, _ graphql.Root, a DeleteOrderArgs) (int, error) {
+			graphql.ResolveArgs("deleteOrder", func(ctx context.Context, _ graphql.Root, a DeleteOrderArgs) (int64, error) {
 				return r.DeleteOrder(ctx, a)
 			}),
 		),

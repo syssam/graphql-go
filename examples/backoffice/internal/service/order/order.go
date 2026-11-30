@@ -6,69 +6,76 @@ package order
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/syssam/graphql-go/fed"
-	"github.com/syssam/velox/contrib/graphql/gqlrelay"
-	"github.com/syssam/velox/contrib/graphqlgo"
+	"github.com/syssam/graphql-go/loader"
+	"github.com/syssam/velox"
+	"github.com/syssam/velox/contrib/graphql/veloxgql"
 
 	"github.com/syssam/graphql-go/examples/backoffice/internal/apperr"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/service/stock"
+	"github.com/syssam/graphql-go/examples/backoffice/internal/store"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
-	"github.com/syssam/graphql-go/examples/backoffice/velox"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/entity"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/filter"
-	vorder "github.com/syssam/graphql-go/examples/backoffice/velox/order"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/orderitem"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
-type Service struct{ client *velox.Client }
+var (
+	orders     = veloxgen.Orders
+	orderItems = veloxgen.OrderItems
+	products   = veloxgen.Products
+)
 
-func New(client *velox.Client) *Service { return &Service{client: client} }
+type Service struct {
+	db     *velox.DB
+	totals *loader.Loader[int64, int64]
+}
+
+func New(db *velox.DB) *Service {
+	s := &Service{db: db}
+	s.totals = loader.New(s.sumTotals)
+	return s
+}
 
 // PageArgs is a Relay page request, in velox's own types and in the order
 // the generated args hold them, so a caller converts rather than copies.
 type PageArgs struct {
-	After   *gqlrelay.Cursor
-	First   *int
-	Before  *gqlrelay.Cursor
-	Last    *int
-	OrderBy *entity.OrderOrder
-	Where   *filter.OrderWhereInput
+	After  *veloxgql.Cursor
+	First  *int
+	Before *veloxgql.Cursor
+	Last   *int
+	Where  *veloxgen.OrderWhereInput
 }
 
-// Page is a connection whose page loads what its nodes select, across
-// entities: orders { edges { node { items { product } } } } is a fixed number
-// of queries, not one per item, and no COUNT unless totalCount is asked for.
-// totalCents declares in schema/sales.go that it reads the items, so velox
-// loads them whole when a node selects it.
-func (s *Service) Page(ctx context.Context, p PageArgs) (*entity.OrderConnection, error) {
-	opts := []entity.OrderPaginateOption{entity.WithOrderOrder(p.OrderBy)}
-	if p.Where != nil {
-		opts = append(opts, entity.WithOrderFilter(p.Where.Filter))
-	}
-	return s.client.Order.Query().Paginate(ctx, p.After, p.First, p.Before, p.Last, opts...)
+// Page is a connection whose nodes' edges velox reads for the whole page:
+// orders { edges { node { items { product } } } } is a fixed number of
+// queries, not one per item, and no COUNT unless totalCount is asked for.
+func (s *Service) Page(ctx context.Context, p PageArgs) (*veloxgen.OrderConnection, error) {
+	return s.db.Query[veloxgen.Order]().Paginate(ctx, p.After, p.First, p.Before, p.Last,
+		veloxgen.WithOrderFilter(p.Where))
 }
 
 // Get is the Order with this id, or nil if there is none or it is not the
 // viewer's.
-func (s *Service) Get(ctx context.Context, id int) (*entity.Order, error) {
-	o, err := s.client.Order.Get(ctx, id)
-	return o, velox.MaskNotFound(err)
+func (s *Service) Get(ctx context.Context, id int64) (*veloxgen.Order, error) {
+	return store.OrNil(s.byID(ctx, s.db, id))
+}
+
+func (s *Service) byID(ctx context.Context, db *velox.DB, id int64) (*veloxgen.Order, error) {
+	return db.Query[veloxgen.Order]().Where(orders.ID.EQ(id)).One(ctx)
 }
 
 // PlaceInput is an order to place: every line comes out of one warehouse.
 type PlaceInput struct {
-	CustomerID  int
-	WarehouseID int
+	CustomerID  int64
+	WarehouseID int64
 	Lines       []Line
 }
 
 // Line is one product and how many of it.
 type Line struct {
-	ProductID int
+	ProductID int64
 	Quantity  int
 }
 
@@ -80,7 +87,7 @@ type Line struct {
 // A customer places orders as themselves; a CustomerID naming anyone else is
 // refused rather than corrected, so a caller with the wrong id learns so.
 // Staff place orders for any customer, and nobody signed in places none.
-func (s *Service) Place(ctx context.Context, in PlaceInput) (*entity.Order, error) {
+func (s *Service) Place(ctx context.Context, in PlaceInput) (*veloxgen.Order, error) {
 	switch v := viewer.From(ctx); {
 	case v.Staff:
 	case v.Anonymous():
@@ -91,10 +98,10 @@ func (s *Service) Place(ctx context.Context, in PlaceInput) (*entity.Order, erro
 	if len(in.Lines) == 0 {
 		return nil, apperr.New(apperr.BadUserInput, "an order needs at least one item")
 	}
-	var id int
-	err := withTx(ctx, s.client, func(tx *velox.Tx) error {
-		o, err := tx.Order.Create().SetCustomerID(in.CustomerID).SetWarehouseID(in.WarehouseID).Save(ctx)
-		if err != nil {
+	var o veloxgen.Order
+	err := s.db.Tx(ctx, func(ctx context.Context, tx *velox.DB) error {
+		o = veloxgen.Order{CustomerID: in.CustomerID, WarehouseID: in.WarehouseID}
+		if err := tx.Insert(&o).Exec(ctx); err != nil {
 			return err
 		}
 		for i, line := range in.Lines {
@@ -102,66 +109,61 @@ func (s *Service) Place(ctx context.Context, in PlaceInput) (*entity.Order, erro
 				return apperr.Prefixed(fmt.Sprintf("items[%d]", i), err)
 			}
 		}
-		id = o.ID
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return s.client.Order.Get(ctx, id)
+	return s.byID(ctx, s.db, o.ID)
 }
 
-func placeLine(ctx context.Context, tx *velox.Tx, orderID, warehouseID int, line Line) error {
+func placeLine(ctx context.Context, tx *velox.DB, orderID, warehouseID int64, line Line) error {
 	if line.Quantity <= 0 {
 		return apperr.New(apperr.BadUserInput, "quantity %d is not positive", line.Quantity)
 	}
-	p, err := tx.Product.Get(ctx, line.ProductID)
+	p, err := tx.Query[veloxgen.Product]().Where(products.ID.EQ(line.ProductID)).One(ctx)
 	if err != nil {
 		return err
 	}
-	if err := stock.Take(ctx, tx, warehouseID, p.ID, line.Quantity); err != nil {
+	if err := stock.Take(ctx, tx, warehouseID, p.ID, int64(line.Quantity)); err != nil {
 		return apperr.Prefixed(p.Sku, err)
 	}
-	_, err = tx.OrderItem.Create().
-		SetOrderID(orderID).
-		SetProductID(p.ID).
-		SetQuantity(line.Quantity).
-		SetUnitPriceCents(p.PriceCents).
-		Save(ctx)
-	return err
+	return tx.Insert(&veloxgen.OrderItem{
+		OrderID:        orderID,
+		ProductID:      p.ID,
+		Quantity:       int64(line.Quantity),
+		UnitPriceCents: p.PriceCents,
+	}).Exec(ctx)
 }
 
 // Pay moves an order from PENDING to PAID.
-func (s *Service) Pay(ctx context.Context, id int) (*entity.Order, error) {
-	return s.move(ctx, id, vorder.StatusPAID, vorder.StatusPENDING)
+func (s *Service) Pay(ctx context.Context, id int64) (*veloxgen.Order, error) {
+	return s.move(ctx, id, veloxgen.OrderStatusPAID, veloxgen.OrderStatusPENDING)
 }
 
 // Ship moves an order from PAID to SHIPPED.
-func (s *Service) Ship(ctx context.Context, id int) (*entity.Order, error) {
+func (s *Service) Ship(ctx context.Context, id int64) (*veloxgen.Order, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.move(ctx, id, vorder.StatusSHIPPED, vorder.StatusPAID)
+	return s.move(ctx, id, veloxgen.OrderStatusSHIPPED, veloxgen.OrderStatusPAID)
 }
 
 // Cancel moves the order to CANCELLED and puts every item back into the
 // warehouse it was taken from, in one transaction. A shipped order has left
 // the warehouse and cannot be cancelled.
-func (s *Service) Cancel(ctx context.Context, id int) (*entity.Order, error) {
-	err := withTx(ctx, s.client, func(tx *velox.Tx) error {
-		if err := transition(ctx, tx.Client(), id, vorder.StatusCANCELLED, vorder.StatusPENDING, vorder.StatusPAID); err != nil {
+func (s *Service) Cancel(ctx context.Context, id int64) (*veloxgen.Order, error) {
+	err := s.db.Tx(ctx, func(ctx context.Context, tx *velox.DB) error {
+		if err := transition(ctx, tx, id, veloxgen.OrderStatusCANCELLED, veloxgen.OrderStatusPENDING, veloxgen.OrderStatusPAID); err != nil {
 			return err
 		}
-		o, err := tx.Order.Query().
-			Where(vorder.IDField.EQ(id)).
-			WithWarehouse().
-			WithItems(func(q entity.OrderItemQuerier) { q.WithProduct() }).
-			Only(ctx)
+		o, err := tx.Query[veloxgen.Order]().Where(orders.ID.EQ(id)).With(orders.Items).One(ctx)
 		if err != nil {
 			return err
 		}
-		for _, it := range o.Edges.Items {
-			if err := stock.Return(ctx, tx, o.Edges.Warehouse.ID, it.Edges.Product.ID, it.Quantity); err != nil {
+		items, _ := o.Edges.Items.Get()
+		for _, it := range items {
+			if err := stock.Return(ctx, tx, o.WarehouseID, it.ProductID, it.Quantity); err != nil {
 				return err
 			}
 		}
@@ -170,92 +172,104 @@ func (s *Service) Cancel(ctx context.Context, id int) (*entity.Order, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.client.Order.Get(ctx, id)
+	return s.byID(ctx, s.db, id)
 }
 
 // Delete removes a cancelled order and its items. Any other order is a
 // record of a sale, and its stock is either still taken or already shipped;
 // cancelling first is what returns it.
-func (s *Service) Delete(ctx context.Context, id int) error {
+func (s *Service) Delete(ctx context.Context, id int64) error {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return err
 	}
-	return withTx(ctx, s.client, func(tx *velox.Tx) error {
-		if err := requireStatus(ctx, tx.Client(), id, vorder.StatusCANCELLED); err != nil {
+	return s.db.Tx(ctx, func(ctx context.Context, tx *velox.DB) error {
+		if err := requireStatus(ctx, tx, id, veloxgen.OrderStatusCANCELLED); err != nil {
 			return err
 		}
-		if _, err := tx.OrderItem.Delete().Where(orderitem.HasOrderWith(vorder.IDField.EQ(id))).Exec(ctx); err != nil {
+		if _, err := tx.Delete[veloxgen.OrderItem]().Where(orderItems.OrderID.EQ(id)).Exec(ctx); err != nil {
 			return err
 		}
-		return tx.Order.DeleteOneID(id).Exec(ctx)
+		return tx.Delete[veloxgen.Order]().Where(orders.ID.EQ(id)).One(ctx)
 	})
 }
 
-// TotalCents sums quantity times unit price over the order's items.
-// schema/sales.go declares Order.totalCents with Loads("items"): wherever
-// orders are collected -- a page, a customer's orders -- the items are
-// already loaded whole, and a single order queries them once.
-func (s *Service) TotalCents(ctx context.Context, o *entity.Order) (int, error) {
-	items, err := o.Items(ctx)
+// TotalCents sums quantity times unit price over the order's items. Every
+// order whose total one GraphQL wave asks for is one GROUP BY, so a page
+// selecting totalCents is one query more, not one per order. It does not
+// read o.Items: velox batches an edge only when its own field reads it, and
+// from here each order would read its items alone.
+func (s *Service) TotalCents(ctx context.Context, o *veloxgen.Order) (int, error) {
+	total, err := s.totals.Load(ctx, o.ID)
+	return int(total), err
+}
+
+// orderTotal is one row of sumTotals' GROUP BY.
+type orderTotal struct {
+	OrderID int64
+	Total   int64 `velox:"total"`
+}
+
+// sumTotals is the totals loader's batch. An order with no items has no
+// row, and its total is the zero the loader gives a missing key. Filter
+// narrows the lines to the viewer's own here too.
+func (s *Service) sumTotals(ctx context.Context, ids []int64) (map[int64]int64, error) {
+	rows, err := velox.Scan[orderTotal](ctx, s.db.Query[veloxgen.OrderItem]().
+		Where(orderItems.OrderID.In(ids...)).
+		Select(orderItems.OrderID,
+			velox.Calc[veloxgen.OrderItem]("SUM(? * ?)", orderItems.Quantity, orderItems.UnitPriceCents).As("total")).
+		GroupBy(orderItems.OrderID).
+		Limit(len(ids)))
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	total := 0
-	for _, it := range items {
-		total += it.Quantity * it.UnitPriceCents
+	out := make(map[int64]int64, len(rows))
+	for _, r := range rows {
+		out[r.OrderID] = r.Total
 	}
-	return total, nil
+	return out, nil
 }
 
 // Entity answers a federation router's references to orders through the same
-// client as every other read, so OwnOrders applies to a router's fetch
-// exactly as to a client's.
+// DB as every other read, so Filter applies to a router's fetch exactly as
+// to a client's.
 func (s *Service) Entity() fed.Entity {
-	return graphqlgo.Entities("Order", graphqlgo.IntKey("id"),
-		func(ctx context.Context, ids []int) ([]*entity.Order, error) {
-			q, err := s.client.Order.Query().Where(vorder.IDField.In(ids...)).CollectFields(ctx, "Order")
-			if err != nil {
-				return nil, err
-			}
-			return q.All(ctx)
+	return store.Entities("Order", store.Int64Key("id"),
+		func(ctx context.Context, ids []int64) ([]*veloxgen.Order, error) {
+			rows, err := s.db.Query[veloxgen.Order]().Where(orders.ID.In(ids...)).Limit(len(ids)).All(ctx)
+			return store.Batch(ctx, rows, err)
 		},
-		func(o *entity.Order) int { return o.ID })
+		func(o *veloxgen.Order) int64 { return o.ID })
 }
 
 // move is one state transition, from any of from to to.
-func (s *Service) move(ctx context.Context, id int, to vorder.Status, from ...vorder.Status) (*entity.Order, error) {
-	if err := transition(ctx, s.client, id, to, from...); err != nil {
+func (s *Service) move(ctx context.Context, id int64, to veloxgen.OrderStatus, from ...veloxgen.OrderStatus) (*veloxgen.Order, error) {
+	if err := transition(ctx, s.db, id, to, from...); err != nil {
 		return nil, err
 	}
-	return s.client.Order.Get(ctx, id)
+	return s.byID(ctx, s.db, id)
 }
 
-// transition sets the status only where it is still one of from, and only
-// on an order the viewer owns: OwnOrders narrows reads, and an UPDATE is not
-// a read. No row updated means the order is missing, someone else's, or in
-// another state, and the error says which it can: requireStatus reads the
-// order through the same filter, so someone else's is NOT_FOUND, exactly as
-// a read of it would be.
-func transition(ctx context.Context, c *velox.Client, id int, to vorder.Status, from ...vorder.Status) error {
-	mine, err := owned(ctx)
-	if err != nil {
-		return err
-	}
-	n, err := c.Order.Update().
-		Where(append(mine, vorder.IDField.EQ(id), vorder.StatusField.In(from...))...).
-		SetStatus(to).
-		Save(ctx)
+// transition sets the status only where it is still one of from; Filter
+// narrows the update to an order the viewer owns. No row updated means the
+// order is missing, someone else's, or in another state, and the error says
+// which it can: requireStatus reads the order through the same filter, so
+// someone else's is NOT_FOUND, exactly as a read of it would be.
+func transition(ctx context.Context, db *velox.DB, id int64, to veloxgen.OrderStatus, from ...veloxgen.OrderStatus) error {
+	n, err := db.Update[veloxgen.Order]().
+		Set(orders.Status.Set(to)).
+		Where(orders.ID.EQ(id), orders.Status.In(from...)).
+		Exec(ctx)
 	if err != nil {
 		return err
 	}
 	if n == 0 {
-		return requireStatus(ctx, c, id, from...)
+		return requireStatus(ctx, db, id, from...)
 	}
 	return nil
 }
 
-func requireStatus(ctx context.Context, c *velox.Client, id int, want ...vorder.Status) error {
-	o, err := c.Order.Get(ctx, id)
+func requireStatus(ctx context.Context, db *velox.DB, id int64, want ...veloxgen.OrderStatus) error {
+	o, err := db.Query[veloxgen.Order]().Where(orders.ID.EQ(id)).One(ctx)
 	if err != nil {
 		return err
 	}
@@ -263,17 +277,4 @@ func requireStatus(ctx context.Context, c *velox.Client, id int, want ...vorder.
 		return nil
 	}
 	return apperr.New(apperr.FailedPrecondition, "order %d is %s, and this needs %v", id, o.Status, want)
-}
-
-// withTx runs fn in one transaction: committed if fn returns no error, rolled
-// back if it does. fn must use tx's clients, or its writes escape it.
-func withTx(ctx context.Context, c *velox.Client, fn func(tx *velox.Tx) error) error {
-	tx, err := c.Tx(ctx)
-	if err != nil {
-		return err
-	}
-	if err := fn(tx); err != nil {
-		return errors.Join(err, tx.Rollback())
-	}
-	return tx.Commit()
 }

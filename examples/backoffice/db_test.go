@@ -1,15 +1,21 @@
 package backoffice
 
 import (
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"log/slog"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
-	"github.com/syssam/graphql-go/examples/backoffice/velox"
+	"github.com/syssam/velox"
+	"go.uber.org/fx"
+
+	"github.com/syssam/graphql-go/examples/backoffice/internal/service"
 )
 
 // The suite runs on SQLite by default. With BACKOFFICE_POSTGRES set to a
@@ -89,10 +95,71 @@ func testConfig(t testing.TB) Config {
 	return Config{Addr: "127.0.0.1:0", Driver: driver, DSN: dsn}
 }
 
-// openDB opens another client on t's database, as a test that decorates the
-// app's client does.
-func openDB(t testing.TB, opts ...velox.Option) (*velox.Client, error) {
+// openDB opens another DB on t's database, migrated and with the app's read
+// rules, as NewDB opens the app's, for a test that reaches the services
+// without GraphQL in front of them.
+func openDB(t testing.TB, opts ...velox.Option) *velox.DB {
 	t.Helper()
 	driver, dsn := database(t)
-	return velox.Open(driver, dsn, opts...)
+	sqlDB, err := sql.Open(driver, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := migrateUp(t.Context(), driver, sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	return velox.Open(dialects[driver], sqlDB, append([]velox.Option{service.ReadRules()}, opts...)...)
+}
+
+// withSQL hands record the text of every statement the app's DB sends, as
+// velox.WithLog logs it, once it has run.
+func withSQL(record func(sql string)) fx.Option {
+	return fx.Decorate(func(o DBOptions) DBOptions {
+		return append(o, velox.WithLog(slog.New(sqlHandler(record))))
+	})
+}
+
+// sqlHandler is a slog.Handler that keeps the sql attribute of each record.
+type sqlHandler func(sql string)
+
+func (sqlHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h sqlHandler) WithAttrs([]slog.Attr) slog.Handler     { return h }
+func (h sqlHandler) WithGroup(string) slog.Handler          { return h }
+
+func (h sqlHandler) Handle(_ context.Context, r slog.Record) error {
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key != "sql" {
+			return true
+		}
+		h(a.Value.String())
+		return false
+	})
+	return nil
+}
+
+// isRead reports whether a statement's text is a query rather than a write.
+func isRead(sql string) bool {
+	return strings.HasPrefix(sql, "SELECT") || strings.HasPrefix(sql, "WITH")
+}
+
+// insert writes e, which a filter does not narrow, and returns it with its
+// key; it fails t on an error.
+func insert[E any, PE velox.Entity[E]](t testing.TB, db *velox.DB, e PE) PE {
+	t.Helper()
+	if err := db.Insert[E, PE](e).Exec(t.Context()); err != nil {
+		t.Fatalf("insert %T: %v", e, err)
+	}
+	return e
+}
+
+// get reads the row of E with key id as ctx's viewer may; it fails t on an
+// error.
+func get[E any, PE velox.Entity[E]](t testing.TB, ctx context.Context, db *velox.DB, id int64) *E {
+	t.Helper()
+	e, err := db.Query[E, PE]().Where(velox.Pred[E](velox.FieldEQ("id", id))).One(ctx)
+	if err != nil {
+		t.Fatalf("get %T %d: %v", e, id, err)
+	}
+	return e
 }

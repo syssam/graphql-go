@@ -11,3 +11,7 @@ extend type Mutation {
   "Deletes the Product and returns its id. Refused while stock or an order refers to it."
   deleteProduct(id: ID!): ID!
 }
+
+# A federation entity: other subgraphs refer to it by id, and the router asks
+# this one for it through _entities.
+extend type Product @key(fields: "id")

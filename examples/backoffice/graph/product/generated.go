@@ -7,55 +7,55 @@ import (
 	"context"
 
 	"github.com/syssam/graphql-go"
-	product "github.com/syssam/graphql-go/examples/backoffice/velox/client/product"
-	entity "github.com/syssam/graphql-go/examples/backoffice/velox/entity"
-	filter "github.com/syssam/graphql-go/examples/backoffice/velox/filter"
-	gqlrelay "github.com/syssam/velox/contrib/graphql/gqlrelay"
+	veloxgen "github.com/syssam/graphql-go/examples/backoffice/veloxgen"
+	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
 type CreateProductArgs struct {
-	Input product.CreateProductInput `graphql:"input"`
+	Input veloxgen.CreateProductInput `graphql:"input"`
 }
 
 type UpdateProductArgs struct {
-	ID    int                        `graphql:"id"`
-	Input product.UpdateProductInput `graphql:"input"`
+	ID    int64                       `graphql:"id"`
+	Input veloxgen.UpdateProductInput `graphql:"input"`
 }
 
 type DeleteProductArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 type ProductsArgs struct {
-	After   *gqlrelay.Cursor          `graphql:"after"`
-	First   *int                      `graphql:"first"`
-	Before  *gqlrelay.Cursor          `graphql:"before"`
-	Last    *int                      `graphql:"last"`
-	OrderBy *entity.ProductOrder      `graphql:"orderBy"`
-	Where   *filter.ProductWhereInput `graphql:"where"`
+	After   *veloxgql.Cursor            `graphql:"after"`
+	First   *int                        `graphql:"first"`
+	Before  *veloxgql.Cursor            `graphql:"before"`
+	Last    *int                        `graphql:"last"`
+	OrderBy *veloxgen.ProductOrder      `graphql:"orderBy"`
+	Where   *veloxgen.ProductWhereInput `graphql:"where"`
 }
 
 type ProductArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 // Resolver has a method for each field no Go value answers by itself: every
 // root field, and each field not bound to a struct field or method.
 type Resolver interface {
 	// CreateProduct resolves Mutation.createProduct.
-	CreateProduct(ctx context.Context, args CreateProductArgs) (*entity.Product, error)
+	CreateProduct(ctx context.Context, args CreateProductArgs) (*veloxgen.Product, error)
 	// UpdateProduct resolves Mutation.updateProduct.
-	UpdateProduct(ctx context.Context, args UpdateProductArgs) (*entity.Product, error)
+	UpdateProduct(ctx context.Context, args UpdateProductArgs) (*veloxgen.Product, error)
 	// DeleteProduct resolves Mutation.deleteProduct.
 	//
 	// Deletes the Product and returns its id. Refused while stock or an order refers to it.
-	DeleteProduct(ctx context.Context, args DeleteProductArgs) (int, error)
+	DeleteProduct(ctx context.Context, args DeleteProductArgs) (int64, error)
 	// Products resolves Query.products.
-	Products(ctx context.Context, args ProductsArgs) (*entity.ProductConnection, error)
+	//
+	// The connection to the Product nodes, filtered by where, ordered by orderBy and then the key, and paged by the other arguments.
+	Products(ctx context.Context, args ProductsArgs) (*veloxgen.ProductConnection, error)
 	// Product resolves Query.product.
 	//
 	// The Product with this id, or null if there is none.
-	Product(ctx context.Context, args ProductArgs) (*entity.Product, error)
+	Product(ctx context.Context, args ProductArgs) (*veloxgen.Product, error)
 }
 
 // Bindings registers the product group's types and fields, calling r for each
@@ -63,45 +63,51 @@ type Resolver interface {
 // ValidateSchema can pass nil.
 func Bindings(r Resolver) graphql.SchemaOption {
 	return graphql.Options(
-		graphql.EnumMarshaler[entity.ProductOrderField]("ProductOrderField"),
-		graphql.Input[product.CreateProductInput]("CreateProductInput", graphql.ZeroForNull()),
-		graphql.Input[entity.ProductOrder]("ProductOrder", graphql.ZeroForNull()),
-		graphql.Input[filter.ProductWhereInput]("ProductWhereInput", graphql.ZeroForNull()),
-		graphql.Input[product.UpdateProductInput]("UpdateProductInput", graphql.ZeroForNull()),
-		graphql.Object[entity.Product]("Product",
-			graphql.Field("id", func(v *entity.Product) int { return v.ID }),
-			graphql.Field("sku", func(v *entity.Product) string { return v.Sku }),
-			graphql.Field("name", func(v *entity.Product) string { return v.Name }),
-			graphql.Field("priceCents", func(v *entity.Product) int { return v.PriceCents }),
-			graphql.Resolve("category", func(ctx context.Context, v *entity.Product) (*entity.Category, error) { return v.Category(ctx) }, graphql.Inline()),
-			graphql.Resolve("stocks", func(ctx context.Context, v *entity.Product) ([]*entity.Stock, error) { return v.Stocks(ctx) }, graphql.Inline()),
-			graphql.Resolve("orderItems", func(ctx context.Context, v *entity.Product) ([]*entity.OrderItem, error) { return v.OrderItems(ctx) }, graphql.Inline()),
+		graphql.EnumMarshaler[veloxgen.ProductOrderField]("ProductOrderField"),
+		graphql.Input[veloxgen.CreateProductInput]("CreateProductInput", graphql.ZeroForNull()),
+		graphql.Input[veloxgen.ProductOrder]("ProductOrder", graphql.ZeroForNull()),
+		graphql.Input[veloxgen.ProductWhereInput]("ProductWhereInput", graphql.ZeroForNull()),
+		graphql.Input[veloxgen.UpdateProductInput]("UpdateProductInput", graphql.ZeroForNull()),
+		graphql.Object[veloxgen.Product]("Product",
+			graphql.Field("id", func(v *veloxgen.Product) int64 { return v.ID }),
+			graphql.Field("sku", func(v *veloxgen.Product) string { return v.Sku }),
+			graphql.Field("name", func(v *veloxgen.Product) string { return v.Name }),
+			graphql.Field("priceCents", func(v *veloxgen.Product) int { return int(v.PriceCents) }),
+			graphql.Resolve("category", func(ctx context.Context, v *veloxgen.Product) (*veloxgen.Category, error) { return v.Category(ctx) }, graphql.Inline()),
+			graphql.Resolve("stocks", func(ctx context.Context, v *veloxgen.Product) ([]*veloxgen.Stock, error) { return v.Stocks(ctx) }, graphql.Inline()),
+			graphql.Resolve("orderItems", func(ctx context.Context, v *veloxgen.Product) ([]*veloxgen.OrderItem, error) {
+				return v.OrderItems(ctx)
+			}, graphql.Inline()),
 		),
-		graphql.Object[entity.ProductConnection]("ProductConnection",
-			graphql.Field("edges", func(v *entity.ProductConnection) []*entity.ProductEdge { return v.Edges }),
-			graphql.Field("pageInfo", func(v *entity.ProductConnection) gqlrelay.PageInfo { return v.PageInfo }),
-			graphql.Field("totalCount", func(v *entity.ProductConnection) int { return v.TotalCount }),
+		graphql.Object[veloxgen.ProductConnection]("ProductConnection",
+			graphql.Resolve("edges", func(ctx context.Context, v *veloxgen.ProductConnection) ([]*veloxgen.ProductEdge, error) {
+				return v.Edges(ctx)
+			}, graphql.Inline()),
+			graphql.Resolve("pageInfo", func(ctx context.Context, v *veloxgen.ProductConnection) (*veloxgql.PageInfo, error) {
+				return v.PageInfo(ctx)
+			}, graphql.Inline()),
+			graphql.Resolve("totalCount", func(ctx context.Context, v *veloxgen.ProductConnection) (int, error) { return v.TotalCount(ctx) }, graphql.Inline()),
 		),
-		graphql.Object[entity.ProductEdge]("ProductEdge",
-			graphql.Field("node", func(v *entity.ProductEdge) *entity.Product { return v.Node }),
-			graphql.Field("cursor", func(v *entity.ProductEdge) gqlrelay.Cursor { return v.Cursor }),
+		graphql.Object[veloxgen.ProductEdge]("ProductEdge",
+			graphql.Field("node", func(v *veloxgen.ProductEdge) *veloxgen.Product { return v.Node }),
+			graphql.Field("cursor", func(v *veloxgen.ProductEdge) veloxgql.Cursor { return v.Cursor }),
 		),
 		graphql.Query(
-			graphql.ResolveArgs("products", func(ctx context.Context, _ graphql.Root, a ProductsArgs) (*entity.ProductConnection, error) {
+			graphql.ResolveArgs("products", func(ctx context.Context, _ graphql.Root, a ProductsArgs) (*veloxgen.ProductConnection, error) {
 				return r.Products(ctx, a)
 			}),
-			graphql.ResolveArgs("product", func(ctx context.Context, _ graphql.Root, a ProductArgs) (*entity.Product, error) {
+			graphql.ResolveArgs("product", func(ctx context.Context, _ graphql.Root, a ProductArgs) (*veloxgen.Product, error) {
 				return r.Product(ctx, a)
 			}),
 		),
 		graphql.Mutation(
-			graphql.ResolveArgs("createProduct", func(ctx context.Context, _ graphql.Root, a CreateProductArgs) (*entity.Product, error) {
+			graphql.ResolveArgs("createProduct", func(ctx context.Context, _ graphql.Root, a CreateProductArgs) (*veloxgen.Product, error) {
 				return r.CreateProduct(ctx, a)
 			}),
-			graphql.ResolveArgs("updateProduct", func(ctx context.Context, _ graphql.Root, a UpdateProductArgs) (*entity.Product, error) {
+			graphql.ResolveArgs("updateProduct", func(ctx context.Context, _ graphql.Root, a UpdateProductArgs) (*veloxgen.Product, error) {
 				return r.UpdateProduct(ctx, a)
 			}),
-			graphql.ResolveArgs("deleteProduct", func(ctx context.Context, _ graphql.Root, a DeleteProductArgs) (int, error) {
+			graphql.ResolveArgs("deleteProduct", func(ctx context.Context, _ graphql.Root, a DeleteProductArgs) (int64, error) {
 				return r.DeleteProduct(ctx, a)
 			}),
 		),

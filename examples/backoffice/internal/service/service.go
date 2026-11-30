@@ -5,10 +5,8 @@
 // types, never GraphQL's argument structs, so each entity's Handler in graph/
 // is one caller of it and a job or another transport could be another.
 //
-// Two things it still shares with GraphQL. Its rules raise *graphql.Error
-// with extensions.code set, which errors.go passes through. And its lists
-// call velox's CollectFields, which loads what a GraphQL selection asks for;
-// outside a GraphQL request it loads nothing extra and the list still works.
+// One thing it still shares with GraphQL: its rules raise *graphql.Error
+// with extensions.code set, which errors.go passes through.
 //
 // Every rule about who may do what is a service's, whoever calls it: a write
 // only staff may make calls viewer.RequireStaff, and the rows a viewer may
@@ -25,6 +23,9 @@
 package service
 
 import (
+	"context"
+
+	"github.com/syssam/velox"
 	"go.uber.org/fx"
 
 	"github.com/syssam/graphql-go/examples/backoffice/internal/service/category"
@@ -34,6 +35,7 @@ import (
 	"github.com/syssam/graphql-go/examples/backoffice/internal/service/product"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/service/stock"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/service/warehouse"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 	"github.com/syssam/graphql-go/fed"
 )
 
@@ -72,7 +74,22 @@ var Module = fx.Module("service",
 		warehouse.New,
 		stock.New,
 	),
-	// Row rules on reads, on whichever client the app ends up with -- a test
-	// decorating it keeps them.
-	fx.Invoke(order.OwnOrders, order.OwnOrderItems, stock.HideLevels),
 )
+
+// ReadRules is the row rules of every service, as the one velox filter the
+// DB is opened with (backoffice.NewDB): orders and their lines narrowed to
+// the viewer's own, stock to viewers holding inventory:read. Being the DB's,
+// they apply to every statement on it -- a root, an edge read, a
+// federation fetch, a service's own query -- and no code path can be added
+// that goes around them.
+func ReadRules() velox.Option {
+	return velox.WithFilter(func(ctx context.Context, _ *velox.DB, e velox.FilterEntity, op velox.Op) (velox.Predicate, error) {
+		switch e.Name() {
+		case veloxgen.TypeOrder, veloxgen.TypeOrderItem:
+			return order.Filter(ctx, e.Name())
+		case veloxgen.TypeStock:
+			return stock.Filter(ctx, op)
+		}
+		return velox.Allow(), nil
+	})
+}

@@ -7,55 +7,54 @@ import (
 	"context"
 
 	"github.com/syssam/graphql-go"
-	warehouse "github.com/syssam/graphql-go/examples/backoffice/velox/client/warehouse"
-	entity "github.com/syssam/graphql-go/examples/backoffice/velox/entity"
-	filter "github.com/syssam/graphql-go/examples/backoffice/velox/filter"
-	gqlrelay "github.com/syssam/velox/contrib/graphql/gqlrelay"
+	veloxgen "github.com/syssam/graphql-go/examples/backoffice/veloxgen"
+	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
 type CreateWarehouseArgs struct {
-	Input warehouse.CreateWarehouseInput `graphql:"input"`
+	Input veloxgen.CreateWarehouseInput `graphql:"input"`
 }
 
 type UpdateWarehouseArgs struct {
-	ID    int                            `graphql:"id"`
-	Input warehouse.UpdateWarehouseInput `graphql:"input"`
+	ID    int64                         `graphql:"id"`
+	Input veloxgen.UpdateWarehouseInput `graphql:"input"`
 }
 
 type DeleteWarehouseArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 type WarehouseArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 type WarehouseOrdersArgs struct {
-	After   *gqlrelay.Cursor        `graphql:"after"`
-	First   *int                    `graphql:"first"`
-	Before  *gqlrelay.Cursor        `graphql:"before"`
-	Last    *int                    `graphql:"last"`
-	OrderBy *entity.OrderOrder      `graphql:"orderBy"`
-	Where   *filter.OrderWhereInput `graphql:"where"`
+	After  *veloxgql.Cursor          `graphql:"after"`
+	First  *int                      `graphql:"first"`
+	Before *veloxgql.Cursor          `graphql:"before"`
+	Last   *int                      `graphql:"last"`
+	Where  *veloxgen.OrderWhereInput `graphql:"where"`
 }
 
 // Resolver has a method for each field no Go value answers by itself: every
 // root field, and each field not bound to a struct field or method.
 type Resolver interface {
 	// CreateWarehouse resolves Mutation.createWarehouse.
-	CreateWarehouse(ctx context.Context, args CreateWarehouseArgs) (*entity.Warehouse, error)
+	CreateWarehouse(ctx context.Context, args CreateWarehouseArgs) (*veloxgen.Warehouse, error)
 	// UpdateWarehouse resolves Mutation.updateWarehouse.
-	UpdateWarehouse(ctx context.Context, args UpdateWarehouseArgs) (*entity.Warehouse, error)
+	UpdateWarehouse(ctx context.Context, args UpdateWarehouseArgs) (*veloxgen.Warehouse, error)
 	// DeleteWarehouse resolves Mutation.deleteWarehouse.
 	//
 	// Deletes the Warehouse and returns its id. Refused while other rows refer to it.
-	DeleteWarehouse(ctx context.Context, args DeleteWarehouseArgs) (int, error)
+	DeleteWarehouse(ctx context.Context, args DeleteWarehouseArgs) (int64, error)
 	// Warehouses resolves Query.warehouses.
-	Warehouses(ctx context.Context) ([]*entity.Warehouse, error)
+	//
+	// The Warehouse nodes, as the application's resolver returns them.
+	Warehouses(ctx context.Context) ([]*veloxgen.Warehouse, error)
 	// Warehouse resolves Query.warehouse.
 	//
 	// The Warehouse with this id, or null if there is none.
-	Warehouse(ctx context.Context, args WarehouseArgs) (*entity.Warehouse, error)
+	Warehouse(ctx context.Context, args WarehouseArgs) (*veloxgen.Warehouse, error)
 }
 
 // Bindings registers the warehouse group's types and fields, calling r for each
@@ -63,30 +62,30 @@ type Resolver interface {
 // ValidateSchema can pass nil.
 func Bindings(r Resolver) graphql.SchemaOption {
 	return graphql.Options(
-		graphql.Input[warehouse.CreateWarehouseInput]("CreateWarehouseInput", graphql.ZeroForNull()),
-		graphql.Input[warehouse.UpdateWarehouseInput]("UpdateWarehouseInput", graphql.ZeroForNull()),
-		graphql.Object[entity.Warehouse]("Warehouse",
-			graphql.Field("id", func(v *entity.Warehouse) int { return v.ID }),
-			graphql.Field("name", func(v *entity.Warehouse) string { return v.Name }),
-			graphql.Resolve("stocks", func(ctx context.Context, v *entity.Warehouse) ([]*entity.Stock, error) { return v.Stocks(ctx) }, graphql.Inline()),
-			graphql.ResolveArgs("orders", func(ctx context.Context, v *entity.Warehouse, a WarehouseOrdersArgs) (*entity.OrderConnection, error) {
-				return v.Orders(ctx, a.After, a.First, a.Before, a.Last, a.OrderBy, a.Where)
+		graphql.Input[veloxgen.CreateWarehouseInput]("CreateWarehouseInput", graphql.ZeroForNull()),
+		graphql.Input[veloxgen.UpdateWarehouseInput]("UpdateWarehouseInput", graphql.ZeroForNull()),
+		graphql.Object[veloxgen.Warehouse]("Warehouse",
+			graphql.Field("id", func(v *veloxgen.Warehouse) int64 { return v.ID }),
+			graphql.Field("name", func(v *veloxgen.Warehouse) string { return v.Name }),
+			graphql.Resolve("stocks", func(ctx context.Context, v *veloxgen.Warehouse) ([]*veloxgen.Stock, error) { return v.Stocks(ctx) }, graphql.Inline()),
+			graphql.ResolveArgs("orders", func(ctx context.Context, v *veloxgen.Warehouse, a WarehouseOrdersArgs) (*veloxgen.OrderConnection, error) {
+				return v.Orders(ctx, a.After, a.First, a.Before, a.Last, a.Where)
 			}),
 		),
 		graphql.Query(
-			graphql.Resolve("warehouses", func(ctx context.Context, _ graphql.Root) ([]*entity.Warehouse, error) { return r.Warehouses(ctx) }),
-			graphql.ResolveArgs("warehouse", func(ctx context.Context, _ graphql.Root, a WarehouseArgs) (*entity.Warehouse, error) {
+			graphql.Resolve("warehouses", func(ctx context.Context, _ graphql.Root) ([]*veloxgen.Warehouse, error) { return r.Warehouses(ctx) }),
+			graphql.ResolveArgs("warehouse", func(ctx context.Context, _ graphql.Root, a WarehouseArgs) (*veloxgen.Warehouse, error) {
 				return r.Warehouse(ctx, a)
 			}),
 		),
 		graphql.Mutation(
-			graphql.ResolveArgs("createWarehouse", func(ctx context.Context, _ graphql.Root, a CreateWarehouseArgs) (*entity.Warehouse, error) {
+			graphql.ResolveArgs("createWarehouse", func(ctx context.Context, _ graphql.Root, a CreateWarehouseArgs) (*veloxgen.Warehouse, error) {
 				return r.CreateWarehouse(ctx, a)
 			}),
-			graphql.ResolveArgs("updateWarehouse", func(ctx context.Context, _ graphql.Root, a UpdateWarehouseArgs) (*entity.Warehouse, error) {
+			graphql.ResolveArgs("updateWarehouse", func(ctx context.Context, _ graphql.Root, a UpdateWarehouseArgs) (*veloxgen.Warehouse, error) {
 				return r.UpdateWarehouse(ctx, a)
 			}),
-			graphql.ResolveArgs("deleteWarehouse", func(ctx context.Context, _ graphql.Root, a DeleteWarehouseArgs) (int, error) {
+			graphql.ResolveArgs("deleteWarehouse", func(ctx context.Context, _ graphql.Root, a DeleteWarehouseArgs) (int64, error) {
 				return r.DeleteWarehouse(ctx, a)
 			}),
 		),

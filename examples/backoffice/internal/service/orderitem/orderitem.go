@@ -3,31 +3,31 @@
 // the caller.
 //
 // A line has no mutations: order.Place writes it, order.Delete removes it
-// with its order.
+// with its order. Which lines a viewer may read is order.Filter's.
 package orderitem
 
 import (
 	"context"
 
-	"github.com/syssam/graphql-go/examples/backoffice/velox"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/entity"
+	"github.com/syssam/velox"
+
+	"github.com/syssam/graphql-go/examples/backoffice/internal/store"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
-type Service struct{ client *velox.Client }
+var orderItems = veloxgen.OrderItems
 
-func New(client *velox.Client) *Service { return &Service{client: client} }
+type Service struct{ db *velox.DB }
 
-// List loads what the query selects beneath it and nothing else.
-func (s *Service) List(ctx context.Context) ([]*entity.OrderItem, error) {
-	q, err := s.client.OrderItem.Query().CollectFields(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return q.All(ctx)
+func New(db *velox.DB) *Service { return &Service{db: db} }
+
+// List is every line the viewer may read.
+func (s *Service) List(ctx context.Context) ([]*veloxgen.OrderItem, error) {
+	return store.List(ctx, s.db.Query[veloxgen.OrderItem]().OrderBy(orderItems.ID.Asc()))
 }
 
-// Get is the OrderItem with this id, or nil if there is none.
-func (s *Service) Get(ctx context.Context, id int) (*entity.OrderItem, error) {
-	v, err := s.client.OrderItem.Get(ctx, id)
-	return v, velox.MaskNotFound(err)
+// Get is the OrderItem with this id, or nil if there is none the viewer may
+// read.
+func (s *Service) Get(ctx context.Context, id int64) (*veloxgen.OrderItem, error) {
+	return store.OrNil(s.db.Query[veloxgen.OrderItem]().Where(orderItems.ID.EQ(id)).One(ctx))
 }

@@ -6,84 +6,78 @@ import (
 	"context"
 
 	"github.com/syssam/graphql-go/fed"
-	"github.com/syssam/velox/contrib/graphql/gqlrelay"
-	"github.com/syssam/velox/contrib/graphqlgo"
+	"github.com/syssam/velox"
+	"github.com/syssam/velox/contrib/graphql/veloxgql"
 
+	"github.com/syssam/graphql-go/examples/backoffice/internal/store"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
-	"github.com/syssam/graphql-go/examples/backoffice/velox"
-	productclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/product"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/entity"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/filter"
-	vproduct "github.com/syssam/graphql-go/examples/backoffice/velox/product"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
-type Service struct{ client *velox.Client }
+var products = veloxgen.Products
 
-func New(client *velox.Client) *Service { return &Service{client: client} }
+type Service struct{ db *velox.DB }
+
+func New(db *velox.DB) *Service { return &Service{db: db} }
 
 // PageArgs is a Relay page request: products(first: 10, after: $cursor,
 // where: {priceCentsLT: 2000}, orderBy: {field: PRICE}). Its fields are
 // velox's own types, in the order the generated args hold them, so a caller
 // converts rather than copies.
 type PageArgs struct {
-	After   *gqlrelay.Cursor
+	After   *veloxgql.Cursor
 	First   *int
-	Before  *gqlrelay.Cursor
+	Before  *veloxgql.Cursor
 	Last    *int
-	OrderBy *entity.ProductOrder
-	Where   *filter.ProductWhereInput
+	OrderBy *veloxgen.ProductOrder
+	Where   *veloxgen.ProductWhereInput
 }
 
-// Page loads what the page's nodes select, category included.
-func (s *Service) Page(ctx context.Context, p PageArgs) (*entity.ProductConnection, error) {
-	opts := []entity.ProductPaginateOption{entity.WithProductOrder(p.OrderBy)}
-	if p.Where != nil {
-		opts = append(opts, entity.WithProductFilter(p.Where.Filter))
-	}
-	return s.client.Product.Query().Paginate(ctx, p.After, p.First, p.Before, p.Last, opts...)
+// Page reads the page, and the count only when totalCount is selected.
+// What the nodes select beneath them, category included, velox reads for
+// the whole page in one statement an edge.
+func (s *Service) Page(ctx context.Context, p PageArgs) (*veloxgen.ProductConnection, error) {
+	return s.db.Query[veloxgen.Product]().Paginate(ctx, p.After, p.First, p.Before, p.Last,
+		veloxgen.WithProductOrder(p.OrderBy), veloxgen.WithProductFilter(p.Where))
 }
 
 // Get is the Product with this id, or nil if there is none.
-func (s *Service) Get(ctx context.Context, id int) (*entity.Product, error) {
-	p, err := s.client.Product.Get(ctx, id)
-	return p, velox.MaskNotFound(err)
+func (s *Service) Get(ctx context.Context, id int64) (*veloxgen.Product, error) {
+	return store.OrNil(s.db.Query[veloxgen.Product]().Where(products.ID.EQ(id)).One(ctx))
 }
 
-// Create returns the row Save created. Its category edge is left unloaded,
-// so product { category { name } } queries it.
-func (s *Service) Create(ctx context.Context, in productclient.CreateProductInput) (*entity.Product, error) {
+// Create returns the row it inserted; product { category { name } } reads
+// the category when it is selected.
+func (s *Service) Create(ctx context.Context, in veloxgen.CreateProductInput) (*veloxgen.Product, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Product.Create().SetInput(in).Save(ctx)
+	return store.Create[veloxgen.Product](ctx, s.db, in)
 }
 
-func (s *Service) Update(ctx context.Context, id int, in productclient.UpdateProductInput) (*entity.Product, error) {
+func (s *Service) Update(ctx context.Context, id int64, in veloxgen.UpdateProductInput) (*veloxgen.Product, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Product.UpdateOneID(id).SetInput(in).Save(ctx)
+	return store.Update[veloxgen.Product](ctx, s.db, products.ID.EQ(id), in)
 }
 
 // Delete is refused by the foreign key while the product is stocked or
 // ordered.
-func (s *Service) Delete(ctx context.Context, id int) error {
+func (s *Service) Delete(ctx context.Context, id int64) error {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return err
 	}
-	return s.client.Product.DeleteOneID(id).Exec(ctx)
+	return s.db.Delete[veloxgen.Product]().Where(products.ID.EQ(id)).One(ctx)
 }
 
 // Entity answers a federation router's references to products: every one in
-// a request is one query, collected for what the router selected.
+// a request is one query.
 func (s *Service) Entity() fed.Entity {
-	return graphqlgo.Entities("Product", graphqlgo.IntKey("id"),
-		func(ctx context.Context, ids []int) ([]*entity.Product, error) {
-			q, err := s.client.Product.Query().Where(vproduct.IDField.In(ids...)).CollectFields(ctx, "Product")
-			if err != nil {
-				return nil, err
-			}
-			return q.All(ctx)
+	return store.Entities("Product", store.Int64Key("id"),
+		func(ctx context.Context, ids []int64) ([]*veloxgen.Product, error) {
+			rows, err := s.db.Query[veloxgen.Product]().Where(products.ID.In(ids...)).Limit(len(ids)).All(ctx)
+			return store.Batch(ctx, rows, err)
 		},
-		func(p *entity.Product) int { return p.ID })
+		func(p *veloxgen.Product) int64 { return p.ID })
 }

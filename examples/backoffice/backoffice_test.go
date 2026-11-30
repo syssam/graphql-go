@@ -17,13 +17,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/syssam/velox"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
 	"github.com/syssam/graphql-go/examples/backoffice/graph"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/service"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
-	"github.com/syssam/graphql-go/examples/backoffice/velox"
 )
 
 // The generated bindings must match the SDL velox wrote, and a clean build
@@ -294,30 +294,24 @@ func TestServesEveryEntity(t *testing.T) {
 // Every list root loads what the query selects beneath it, across entities,
 // so one request is a fixed number of queries however many rows it returns.
 // Three orders of two items each, loaded one edge at a time, is 1 + 3
-// customers + 3 item lists + 6 products = 13 queries; collected it is 4, and
-// totalCents reuses the items already loaded. No COUNT(*): totalCount is not
-// selected, and velox reads that from this engine through graphqlgo.Collect.
+// customers + 3 item lists + 6 products = 13 queries; batched it is 5: one
+// per edge level, and totalCents' one GROUP BY for the page (the order
+// service's loader). No COUNT(*): totalCount is not selected, and velox
+// counts only when it is.
 func TestOrdersAreAFixedNumberOfQueries(t *testing.T) {
 	var queries, counting atomic.Int64
-	a := start(t, fx.Decorate(func(*velox.Client) (*velox.Client, error) {
-		counted, err := openDB(t, velox.Debug(), velox.Log(func(v ...any) {
-			if counting.Load() == 1 && strings.Contains(fmt.Sprint(v...), "driver.Query") {
-				queries.Add(1)
-			}
-		}))
-		if err != nil {
-			return nil, err
+	a := start(t, withSQL(func(sql string) {
+		if counting.Load() == 1 && isRead(sql) {
+			queries.Add(1)
 		}
-		t.Cleanup(func() { counted.Close() })
-		return counted, nil
 	}))
 	a.seed()
 
 	counting.Store(1)
 	a.data(`{ orders { edges { node { totalCents customer { name } items { product { name } } } } } }`)
 	counting.Store(0)
-	if n := queries.Load(); n != 4 {
-		t.Errorf("orders ran %d queries, want 4 (orders, customers, items, products)", n)
+	if n := queries.Load(); n != 5 {
+		t.Errorf("orders ran %d queries, want 5 (orders, customers, items, products, totals)", n)
 	}
 }
 
@@ -561,7 +555,7 @@ func TestORMValidationIsAFieldError(t *testing.T) {
 // with it.
 func TestEveryGroupWireReturnsBindsItsOwnEntity(t *testing.T) {
 	var services service.Services
-	fxtest.New(t, service.Module, fx.Provide(NewClient), fx.Supply(testConfig(t)),
+	fxtest.New(t, service.Module, fx.Provide(NewDB), fx.Supply(testConfig(t), DBOptions(nil)),
 		fx.Populate(&services), fx.NopLogger).RequireStart().RequireStop()
 
 	// The app's own constructor, so this is the schema the server serves.
@@ -669,12 +663,10 @@ func TestStopWaitsOutAnUnusedConnection(t *testing.T) {
 // database -- reaches the client as INTERNAL_SERVER_ERROR with a fixed
 // message, never with the driver's text, which is logged instead.
 func TestUnclassifiedErrorsAreMasked(t *testing.T) {
-	a := start(t, fx.Decorate(func(*velox.Client) (*velox.Client, error) {
-		closed, err := openDB(t)
-		if err != nil {
-			return nil, err
-		}
-		return closed, closed.Close()
+	a := start(t, fx.Decorate(func(*velox.DB) *velox.DB {
+		closed := openDB(t)
+		_ = velox.Pool(closed).Close()
+		return closed
 	}))
 	r := a.post(`{ categories { name } }`)
 	if len(r.Errors) != 1 || r.Errors[0].Extensions.Code != "INTERNAL_SERVER_ERROR" || r.Errors[0].Message != "internal error" {

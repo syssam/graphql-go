@@ -10,8 +10,14 @@ func requiresScopes(scopes ...string) graphql.Annotation {
 	}))
 }
 
-// key makes the type a federation entity keyed by fields: other subgraphs
-// refer to it, and the router asks this one for it through _entities.
-func key(fields string) graphql.Annotation {
-	return graphql.Directives(graphql.NewDirective("key", map[string]any{"fields": fields}))
-}
+// noInputs keeps an edge out of the create and update inputs: rows on its
+// far side are created through their own operations, never attached by id.
+var noInputs = graphql.Skip(graphql.SkipMutationCreateInput, graphql.SkipMutationUpdateInput)
+
+// editable gives an entity velox-graphql's create and update inputs.
+var editable = graphql.Mutations(graphql.MutationCreate, graphql.MutationUpdate)
+
+// fkOnly keeps a foreign key out of its entity's GraphQL type, where the
+// edge it is the key of stands for it; the create input still takes the id
+// (categoryID), as the edge's.
+var fkOnly = graphql.Skip(graphql.SkipType)

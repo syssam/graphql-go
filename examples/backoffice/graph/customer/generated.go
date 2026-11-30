@@ -7,55 +7,54 @@ import (
 	"context"
 
 	"github.com/syssam/graphql-go"
-	customer "github.com/syssam/graphql-go/examples/backoffice/velox/client/customer"
-	entity "github.com/syssam/graphql-go/examples/backoffice/velox/entity"
-	filter "github.com/syssam/graphql-go/examples/backoffice/velox/filter"
-	gqlrelay "github.com/syssam/velox/contrib/graphql/gqlrelay"
+	veloxgen "github.com/syssam/graphql-go/examples/backoffice/veloxgen"
+	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
 type CustomerOrdersArgs struct {
-	After   *gqlrelay.Cursor        `graphql:"after"`
-	First   *int                    `graphql:"first"`
-	Before  *gqlrelay.Cursor        `graphql:"before"`
-	Last    *int                    `graphql:"last"`
-	OrderBy *entity.OrderOrder      `graphql:"orderBy"`
-	Where   *filter.OrderWhereInput `graphql:"where"`
+	After  *veloxgql.Cursor          `graphql:"after"`
+	First  *int                      `graphql:"first"`
+	Before *veloxgql.Cursor          `graphql:"before"`
+	Last   *int                      `graphql:"last"`
+	Where  *veloxgen.OrderWhereInput `graphql:"where"`
 }
 
 type CreateCustomerArgs struct {
-	Input customer.CreateCustomerInput `graphql:"input"`
+	Input veloxgen.CreateCustomerInput `graphql:"input"`
 }
 
 type UpdateCustomerArgs struct {
-	ID    int                          `graphql:"id"`
-	Input customer.UpdateCustomerInput `graphql:"input"`
+	ID    int64                        `graphql:"id"`
+	Input veloxgen.UpdateCustomerInput `graphql:"input"`
 }
 
 type DeleteCustomerArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 type CustomerArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 // Resolver has a method for each field no Go value answers by itself: every
 // root field, and each field not bound to a struct field or method.
 type Resolver interface {
 	// CreateCustomer resolves Mutation.createCustomer.
-	CreateCustomer(ctx context.Context, args CreateCustomerArgs) (*entity.Customer, error)
+	CreateCustomer(ctx context.Context, args CreateCustomerArgs) (*veloxgen.Customer, error)
 	// UpdateCustomer resolves Mutation.updateCustomer.
-	UpdateCustomer(ctx context.Context, args UpdateCustomerArgs) (*entity.Customer, error)
+	UpdateCustomer(ctx context.Context, args UpdateCustomerArgs) (*veloxgen.Customer, error)
 	// DeleteCustomer resolves Mutation.deleteCustomer.
 	//
 	// Deletes the Customer and returns its id. Refused while other rows refer to it.
-	DeleteCustomer(ctx context.Context, args DeleteCustomerArgs) (int, error)
+	DeleteCustomer(ctx context.Context, args DeleteCustomerArgs) (int64, error)
 	// Customers resolves Query.customers.
-	Customers(ctx context.Context) ([]*entity.Customer, error)
+	//
+	// The Customer nodes, as the application's resolver returns them.
+	Customers(ctx context.Context) ([]*veloxgen.Customer, error)
 	// Customer resolves Query.customer.
 	//
 	// The Customer with this id, or null if there is none.
-	Customer(ctx context.Context, args CustomerArgs) (*entity.Customer, error)
+	Customer(ctx context.Context, args CustomerArgs) (*veloxgen.Customer, error)
 }
 
 // Bindings registers the customer group's types and fields, calling r for each
@@ -63,30 +62,30 @@ type Resolver interface {
 // ValidateSchema can pass nil.
 func Bindings(r Resolver) graphql.SchemaOption {
 	return graphql.Options(
-		graphql.Input[customer.CreateCustomerInput]("CreateCustomerInput", graphql.ZeroForNull()),
-		graphql.Input[customer.UpdateCustomerInput]("UpdateCustomerInput", graphql.ZeroForNull()),
-		graphql.Object[entity.Customer]("Customer",
-			graphql.Field("id", func(v *entity.Customer) int { return v.ID }),
-			graphql.Field("name", func(v *entity.Customer) string { return v.Name }),
-			graphql.Field("email", func(v *entity.Customer) string { return v.Email }),
-			graphql.ResolveArgs("orders", func(ctx context.Context, v *entity.Customer, a CustomerOrdersArgs) (*entity.OrderConnection, error) {
-				return v.Orders(ctx, a.After, a.First, a.Before, a.Last, a.OrderBy, a.Where)
+		graphql.Input[veloxgen.CreateCustomerInput]("CreateCustomerInput", graphql.ZeroForNull()),
+		graphql.Input[veloxgen.UpdateCustomerInput]("UpdateCustomerInput", graphql.ZeroForNull()),
+		graphql.Object[veloxgen.Customer]("Customer",
+			graphql.Field("id", func(v *veloxgen.Customer) int64 { return v.ID }),
+			graphql.Field("name", func(v *veloxgen.Customer) string { return v.Name }),
+			graphql.Field("email", func(v *veloxgen.Customer) string { return v.Email }),
+			graphql.ResolveArgs("orders", func(ctx context.Context, v *veloxgen.Customer, a CustomerOrdersArgs) (*veloxgen.OrderConnection, error) {
+				return v.Orders(ctx, a.After, a.First, a.Before, a.Last, a.Where)
 			}),
 		),
 		graphql.Query(
-			graphql.Resolve("customers", func(ctx context.Context, _ graphql.Root) ([]*entity.Customer, error) { return r.Customers(ctx) }),
-			graphql.ResolveArgs("customer", func(ctx context.Context, _ graphql.Root, a CustomerArgs) (*entity.Customer, error) {
+			graphql.Resolve("customers", func(ctx context.Context, _ graphql.Root) ([]*veloxgen.Customer, error) { return r.Customers(ctx) }),
+			graphql.ResolveArgs("customer", func(ctx context.Context, _ graphql.Root, a CustomerArgs) (*veloxgen.Customer, error) {
 				return r.Customer(ctx, a)
 			}),
 		),
 		graphql.Mutation(
-			graphql.ResolveArgs("createCustomer", func(ctx context.Context, _ graphql.Root, a CreateCustomerArgs) (*entity.Customer, error) {
+			graphql.ResolveArgs("createCustomer", func(ctx context.Context, _ graphql.Root, a CreateCustomerArgs) (*veloxgen.Customer, error) {
 				return r.CreateCustomer(ctx, a)
 			}),
-			graphql.ResolveArgs("updateCustomer", func(ctx context.Context, _ graphql.Root, a UpdateCustomerArgs) (*entity.Customer, error) {
+			graphql.ResolveArgs("updateCustomer", func(ctx context.Context, _ graphql.Root, a UpdateCustomerArgs) (*veloxgen.Customer, error) {
 				return r.UpdateCustomer(ctx, a)
 			}),
-			graphql.ResolveArgs("deleteCustomer", func(ctx context.Context, _ graphql.Root, a DeleteCustomerArgs) (int, error) {
+			graphql.ResolveArgs("deleteCustomer", func(ctx context.Context, _ graphql.Root, a DeleteCustomerArgs) (int64, error) {
 				return r.DeleteCustomer(ctx, a)
 			}),
 		),

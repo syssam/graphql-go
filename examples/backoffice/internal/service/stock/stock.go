@@ -7,15 +7,15 @@ import (
 	"context"
 	"errors"
 
+	"github.com/syssam/velox"
+
 	"github.com/syssam/graphql-go/examples/backoffice/internal/apperr"
+	"github.com/syssam/graphql-go/examples/backoffice/internal/store"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
-	"github.com/syssam/graphql-go/examples/backoffice/velox"
-	stockclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/stock"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/entity"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/product"
-	vstock "github.com/syssam/graphql-go/examples/backoffice/velox/stock"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/warehouse"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
+
+var stocks = veloxgen.Stocks
 
 // ErrShort is the stock rule's refusal: the warehouse holds fewer than were
 // asked for. It reaches a client as FAILED_PRECONDITION.
@@ -25,65 +25,61 @@ func short(format string, args ...any) error {
 	return apperr.Wrap(ErrShort, apperr.FailedPrecondition, format, args...)
 }
 
-type Service struct{ client *velox.Client }
+type Service struct{ db *velox.DB }
 
-func New(client *velox.Client) *Service { return &Service{client: client} }
+func New(db *velox.DB) *Service { return &Service{db: db} }
 
-// List loads what the query selects beneath it and nothing else.
-func (s *Service) List(ctx context.Context) ([]*entity.Stock, error) {
-	q, err := s.client.Stock.Query().CollectFields(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return q.All(ctx)
+// List is every stock row the viewer may read: none without inventory:read.
+func (s *Service) List(ctx context.Context) ([]*veloxgen.Stock, error) {
+	return store.List(ctx, s.db.Query[veloxgen.Stock]().OrderBy(stocks.ID.Asc()))
 }
 
-// Get is the Stock with this id, or nil if there is none.
-func (s *Service) Get(ctx context.Context, id int) (*entity.Stock, error) {
-	st, err := s.client.Stock.Get(ctx, id)
-	return st, velox.MaskNotFound(err)
+// Get is the Stock with this id, or nil if there is none the viewer may read.
+func (s *Service) Get(ctx context.Context, id int64) (*veloxgen.Stock, error) {
+	return store.OrNil(s.db.Query[veloxgen.Stock]().Where(stocks.ID.EQ(id)).One(ctx))
 }
 
 // Create opens the row for a product in a warehouse. The unique index on
 // (warehouse, product) refuses a second one, as CONFLICT; Adjust changes the
 // count of the first.
-func (s *Service) Create(ctx context.Context, in stockclient.CreateStockInput) (*entity.Stock, error) {
+func (s *Service) Create(ctx context.Context, in veloxgen.CreateStockInput) (*veloxgen.Stock, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Stock.Create().SetInput(in).Save(ctx)
+	return store.Create[veloxgen.Stock](ctx, s.db, in)
 }
 
 // Adjust adds delta, which may be negative, with the same conditional update
 // Take uses, so it composes with concurrent orders instead of overwriting
 // what they took.
-func (s *Service) Adjust(ctx context.Context, id, delta int) (*entity.Stock, error) {
+func (s *Service) Adjust(ctx context.Context, id int64, delta int) (*veloxgen.Stock, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	u := s.client.Stock.Update().Where(vstock.IDField.EQ(id))
-	if delta < 0 {
-		u = u.Where(vstock.QuantityField.GTE(-delta))
+	d := int64(delta)
+	where := []velox.Pred[veloxgen.Stock]{stocks.ID.EQ(id)}
+	if d < 0 {
+		where = append(where, stocks.Quantity.GTE(-d))
 	}
-	n, err := u.AddQuantity(delta).Save(ctx)
+	n, err := s.db.Update[veloxgen.Stock]().Set(stocks.Quantity.Add(d)).Where(where...).Exec(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, err := s.db.Query[veloxgen.Stock]().Where(stocks.ID.EQ(id)).One(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if n == 0 {
-		st, err := s.client.Stock.Get(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		return nil, short("holds %d, cannot remove %d", st.Quantity, -delta)
+		return nil, short("holds %d, cannot remove %d", st.Quantity, -d)
 	}
-	return s.client.Stock.Get(ctx, id)
+	return st, nil
 }
 
-func (s *Service) Delete(ctx context.Context, id int) error {
+func (s *Service) Delete(ctx context.Context, id int64) error {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return err
 	}
-	return s.client.Stock.DeleteOneID(id).Exec(ctx)
+	return s.db.Delete[veloxgen.Stock]().Where(stocks.ID.EQ(id)).One(ctx)
 }
 
 // Take removes n of a product from a warehouse's stock, or refuses with
@@ -93,18 +89,14 @@ func (s *Service) Delete(ctx context.Context, id int) error {
 // -- rather than a read, a check and a write, so two takes racing for the
 // last unit cannot both succeed: the second matches no row. velox's
 // NonNegative() on the column is checked when a value is set, not when one is
-// added; the CHECK constraint FeatureCheckBounds puts on the column would
-// still refuse a negative count, but as a constraint error, where the
-// condition makes it the "not enough in stock" a client can act on.
-func Take(ctx context.Context, tx *velox.Tx, warehouseID, productID, n int) error {
-	taken, err := tx.Stock.Update().
-		Where(
-			vstock.HasWarehouseWith(warehouse.IDField.EQ(warehouseID)),
-			vstock.HasProductWith(product.IDField.EQ(productID)),
-			vstock.QuantityField.GTE(n),
-		).
-		AddQuantity(-n).
-		Save(ctx)
+// added; the schema's CHECK would still refuse a negative count, but as a
+// constraint error, where the condition makes it the "not enough in stock" a
+// client can act on.
+func Take(ctx context.Context, tx *velox.DB, warehouseID, productID, n int64) error {
+	taken, err := tx.Update[veloxgen.Stock]().
+		Set(stocks.Quantity.Sub(n)).
+		Where(stocks.WarehouseID.EQ(warehouseID), stocks.ProductID.EQ(productID), stocks.Quantity.GTE(n)).
+		Exec(ctx)
 	if err != nil {
 		return err
 	}
@@ -116,17 +108,30 @@ func Take(ctx context.Context, tx *velox.Tx, warehouseID, productID, n int) erro
 
 // Return puts n of a product back into a warehouse's stock, opening the row
 // again if it was deleted since the take.
-func Return(ctx context.Context, tx *velox.Tx, warehouseID, productID, n int) error {
-	returned, err := tx.Stock.Update().
-		Where(
-			vstock.HasWarehouseWith(warehouse.IDField.EQ(warehouseID)),
-			vstock.HasProductWith(product.IDField.EQ(productID)),
-		).
-		AddQuantity(n).
-		Save(ctx)
+func Return(ctx context.Context, tx *velox.DB, warehouseID, productID, n int64) error {
+	returned, err := tx.Update[veloxgen.Stock]().
+		Set(stocks.Quantity.Add(n)).
+		Where(stocks.WarehouseID.EQ(warehouseID), stocks.ProductID.EQ(productID)).
+		Exec(ctx)
 	if err != nil || returned > 0 {
 		return err
 	}
-	_, err = tx.Stock.Create().SetWarehouseID(warehouseID).SetProductID(productID).SetQuantity(n).Save(ctx)
-	return err
+	return tx.Insert(&veloxgen.Stock{WarehouseID: warehouseID, ProductID: productID, Quantity: n}).Exec(ctx)
+}
+
+// Filter makes every stock read find nothing for a viewer without
+// inventory:read. Product.stocks is withheld by the GraphQL policy before it
+// is queried; this is every other way to a Stock -- the stocks and stock
+// roots, Warehouse.stocks, an edge read -- and it is in the statement, so a
+// shopper's request asks the database for no stock rows at all. A list is
+// empty and a lookup is null, as Product.stocks is: not a lie a shopper can
+// act on.
+//
+// It narrows reads only: Take and Return are updates, so an order still
+// moves stock for the customer who places it.
+func Filter(ctx context.Context, op velox.Op) (velox.Predicate, error) {
+	if op != velox.OpSelect || viewer.From(ctx).Scopes()[viewer.ScopeInventory] {
+		return velox.Allow(), nil
+	}
+	return velox.None(), nil
 }

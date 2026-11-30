@@ -9,3 +9,7 @@ extend type Mutation {
   "Deletes the Customer and returns its id. Refused while other rows refer to it."
   deleteCustomer(id: ID!): ID!
 }
+
+# A federation entity: other subgraphs refer to it by id, and the router asks
+# this one for it through _entities.
+extend type Customer @key(fields: "id")

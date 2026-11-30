@@ -29,6 +29,7 @@ import (
 //	product.graphql
 //	schema.graphql
 //	stock.graphql
+//	velox.graphql
 //	velox_category.graphql
 //	velox_customer.graphql
 //	velox_order.graphql
@@ -42,7 +43,7 @@ import (
 // any more is deleted; a file in schema/ that is not on it is not gqlc's, and
 // is refused instead of being deleted or left embedded.
 //
-// Custom scalars gqlc has said need a binding at NewSchema: Time
+// Custom scalars gqlc has said need a binding at NewSchema: Bytes Time UUID Uint64
 //
 // The next generate goes by that too, and names only a scalar that is not
 // there: one is bound once, and being told so on every run buried the one

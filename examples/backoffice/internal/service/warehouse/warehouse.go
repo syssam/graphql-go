@@ -5,51 +5,49 @@ package warehouse
 import (
 	"context"
 
+	"github.com/syssam/velox"
+
+	"github.com/syssam/graphql-go/examples/backoffice/internal/store"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
-	"github.com/syssam/graphql-go/examples/backoffice/velox"
-	warehouseclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/warehouse"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/entity"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
-type Service struct{ client *velox.Client }
+var warehouses = veloxgen.Warehouses
 
-func New(client *velox.Client) *Service { return &Service{client: client} }
+type Service struct{ db *velox.DB }
 
-// List loads what the query selects beneath it and nothing else.
-func (s *Service) List(ctx context.Context) ([]*entity.Warehouse, error) {
-	q, err := s.client.Warehouse.Query().CollectFields(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return q.All(ctx)
+func New(db *velox.DB) *Service { return &Service{db: db} }
+
+// List is every warehouse.
+func (s *Service) List(ctx context.Context) ([]*veloxgen.Warehouse, error) {
+	return store.List(ctx, s.db.Query[veloxgen.Warehouse]().OrderBy(warehouses.ID.Asc()))
 }
 
 // Get is the Warehouse with this id, or nil if there is none.
-func (s *Service) Get(ctx context.Context, id int) (*entity.Warehouse, error) {
-	v, err := s.client.Warehouse.Get(ctx, id)
-	return v, velox.MaskNotFound(err)
+func (s *Service) Get(ctx context.Context, id int64) (*veloxgen.Warehouse, error) {
+	return store.OrNil(s.db.Query[veloxgen.Warehouse]().Where(warehouses.ID.EQ(id)).One(ctx))
 }
 
-func (s *Service) Create(ctx context.Context, in warehouseclient.CreateWarehouseInput) (*entity.Warehouse, error) {
+func (s *Service) Create(ctx context.Context, in veloxgen.CreateWarehouseInput) (*veloxgen.Warehouse, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Warehouse.Create().SetInput(in).Save(ctx)
+	return store.Create[veloxgen.Warehouse](ctx, s.db, in)
 }
 
-func (s *Service) Update(ctx context.Context, id int, in warehouseclient.UpdateWarehouseInput) (*entity.Warehouse, error) {
+func (s *Service) Update(ctx context.Context, id int64, in veloxgen.UpdateWarehouseInput) (*veloxgen.Warehouse, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Warehouse.UpdateOneID(id).SetInput(in).Save(ctx)
+	return store.Update[veloxgen.Warehouse](ctx, s.db, warehouses.ID.EQ(id), in)
 }
 
 // Delete is refused while the warehouse holds stock rows, even empty ones,
 // or orders were taken from it: an order's warehouse is where a cancellation
 // returns stock to.
-func (s *Service) Delete(ctx context.Context, id int) error {
+func (s *Service) Delete(ctx context.Context, id int64) error {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return err
 	}
-	return s.client.Warehouse.DeleteOneID(id).Exec(ctx)
+	return s.db.Delete[veloxgen.Warehouse]().Where(warehouses.ID.EQ(id)).One(ctx)
 }

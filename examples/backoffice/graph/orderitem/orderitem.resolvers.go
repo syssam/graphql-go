@@ -4,7 +4,8 @@ import (
 	"context"
 
 	orderitemsvc "github.com/syssam/graphql-go/examples/backoffice/internal/service/orderitem"
-	entity "github.com/syssam/graphql-go/examples/backoffice/velox/entity"
+	"github.com/syssam/graphql-go/examples/backoffice/internal/store"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
 // Handler implements the orderitem group's Resolver; each method hands its
@@ -19,13 +20,14 @@ func NewHandler(svc *orderitemsvc.Service) *Handler { return &Handler{svc: svc} 
 var _ Resolver = (*Handler)(nil)
 
 // OrderItems resolves Query.orderItems.
-func (r *Handler) OrderItems(ctx context.Context) ([]*entity.OrderItem, error) {
-	return r.svc.List(ctx)
+func (r *Handler) OrderItems(ctx context.Context) ([]*veloxgen.OrderItem, error) {
+	rows, err := r.svc.List(ctx)
+	return store.Batch(ctx, rows, err)
 }
 
 // OrderItem resolves Query.orderItem.
 //
 // The OrderItem with this id, or null if there is none.
-func (r *Handler) OrderItem(ctx context.Context, args OrderItemArgs) (*entity.OrderItem, error) {
+func (r *Handler) OrderItem(ctx context.Context, args OrderItemArgs) (*veloxgen.OrderItem, error) {
 	return r.svc.Get(ctx, args.ID)
 }

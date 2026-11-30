@@ -1,0 +1,20 @@
+# Hand-written beside velox's output. velox-graphql writes the create and
+# update inputs and leaves the mutations that take them to the application;
+# these are those, as the old velox declared them. gqlc's rootFields:
+# returnType puts each in its entity's group.
+#
+# The subgraph's federation link is here too: velox-graphql has no
+# federation, so each entity's @key is a type extension in its own file.
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.0", import: ["@key", "@external", "@requires", "@provides", "@shareable", "@inaccessible", "@override"])
+
+type Mutation {
+  createCategory(input: CreateCategoryInput!): Category!
+  updateCategory(id: ID!, input: UpdateCategoryInput!): Category!
+  createCustomer(input: CreateCustomerInput!): Customer!
+  updateCustomer(id: ID!, input: UpdateCustomerInput!): Customer!
+  createProduct(input: CreateProductInput!): Product!
+  updateProduct(id: ID!, input: UpdateProductInput!): Product!
+  createStock(input: CreateStockInput!): Stock!
+  createWarehouse(input: CreateWarehouseInput!): Warehouse!
+  updateWarehouse(id: ID!, input: UpdateWarehouseInput!): Warehouse!
+}

@@ -5,23 +5,21 @@ package root
 
 import (
 	"github.com/syssam/graphql-go"
-	gqlrelay "github.com/syssam/velox/contrib/graphql/gqlrelay"
+	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
 // Bindings registers the root group's types and fields; none of them needs a
 // Resolver, so NewSchema registers them itself.
 func Bindings() graphql.SchemaOption {
 	return graphql.Options(
-		graphql.Enum[gqlrelay.OrderDirection]("OrderDirection", map[gqlrelay.OrderDirection]string{
-			gqlrelay.OrderDirectionAsc:  "ASC",
-			gqlrelay.OrderDirectionDesc: "DESC",
-		}),
-		graphql.ScalarMarshaler[gqlrelay.Cursor]("Cursor"),
-		graphql.Object[gqlrelay.PageInfo]("PageInfo",
-			graphql.Field("hasNextPage", func(v *gqlrelay.PageInfo) bool { return v.HasNextPage }),
-			graphql.Field("hasPreviousPage", func(v *gqlrelay.PageInfo) bool { return v.HasPreviousPage }),
-			graphql.Field("startCursor", func(v *gqlrelay.PageInfo) *gqlrelay.Cursor { return v.StartCursor }),
-			graphql.Field("endCursor", func(v *gqlrelay.PageInfo) *gqlrelay.Cursor { return v.EndCursor }),
+		graphql.EnumMarshaler[veloxgql.OrderDirection]("OrderDirection"),
+		graphql.ScalarMarshaler[veloxgql.Cursor]("Cursor"),
+		graphql.ScalarMarshaler[veloxgql.JSON]("JSON"),
+		graphql.Object[veloxgql.PageInfo]("PageInfo",
+			graphql.Field("hasNextPage", func(v *veloxgql.PageInfo) bool { return v.HasNextPage }),
+			graphql.Field("hasPreviousPage", func(v *veloxgql.PageInfo) bool { return v.HasPreviousPage }),
+			graphql.Field("startCursor", func(v *veloxgql.PageInfo) *veloxgql.Cursor { return v.StartCursor }),
+			graphql.Field("endCursor", func(v *veloxgql.PageInfo) *veloxgql.Cursor { return v.EndCursor }),
 		),
 	)
 }

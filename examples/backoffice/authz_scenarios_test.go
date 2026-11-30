@@ -20,12 +20,7 @@ import (
 	stocksvc "github.com/syssam/graphql-go/examples/backoffice/internal/service/stock"
 	warehousesvc "github.com/syssam/graphql-go/examples/backoffice/internal/service/warehouse"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
-	categoryclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/category"
-	customerclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/customer"
-	productclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/product"
-	stockclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/stock"
-	warehouseclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/warehouse"
-	vorder "github.com/syssam/graphql-go/examples/backoffice/velox/order"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
 // Authorization in a real API is three different things, and each has a
@@ -156,7 +151,7 @@ func TestScenarioCustomersSeeOnlyTheirOwnOrders(t *testing.T) {
 		}
 	}
 	for _, st := range stmtsOn(stmts, "orders") {
-		if !strings.Contains(st, "customer_orders") || !strings.Contains(st, "WHERE") {
+		if !strings.Contains(st, `WHERE "customer_id" = `) && !strings.Contains(st, ` AND "customer_id" = `) {
 			t.Errorf("an order read without the ownership filter in SQL: %s", st)
 		}
 	}
@@ -400,18 +395,10 @@ func TestMutationGateRefusesEveryUnlistedMutation(t *testing.T) {
 // can show that this half works.
 func TestOrderServiceRefusesAnonymousWrites(t *testing.T) {
 	ctx := context.Background()
-	c, err := openDB(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { c.Close() })
-	if err := c.Schema.Create(ctx); err != nil {
-		t.Fatal(err)
-	}
-	order.OwnOrders(c)
-	cust := c.Customer.Create().SetName("Ada").SetEmail("ada@example.com").SaveX(ctx)
-	wh := c.Warehouse.Create().SetName("North").SaveX(ctx)
-	o := c.Order.Create().SetCustomerID(cust.ID).SetWarehouseID(wh.ID).SaveX(ctx)
+	c := openDB(t)
+	cust := insert(t, c, &veloxgen.Customer{Name: "Ada", Email: "ada@example.com"})
+	wh := insert(t, c, &veloxgen.Warehouse{Name: "North"})
+	o := insert(t, c, &veloxgen.Order{CustomerID: cust.ID, WarehouseID: wh.ID})
 	svc := order.New(c)
 	anon := viewer.With(ctx, viewer.Viewer{})
 	code := func(err error) string {
@@ -432,10 +419,10 @@ func TestOrderServiceRefusesAnonymousWrites(t *testing.T) {
 		t.Errorf("anonymous Cancel: %v", err)
 	}
 	staff := viewer.With(ctx, viewer.Viewer{Staff: true})
-	if n, err := c.Order.Query().Count(staff); err != nil || n != 1 {
+	if n, err := c.Query[veloxgen.Order]().Count(staff); err != nil || n != 1 {
 		t.Errorf("anonymous writes left %d orders (err %v), want the one", n, err)
 	}
-	if got := c.Order.GetX(staff, o.ID).Status; got != vorder.StatusPENDING {
+	if got := get[veloxgen.Order](t, staff, c, o.ID).Status; got != veloxgen.OrderStatusPENDING {
 		t.Errorf("anonymous writes moved the order to %s", got)
 	}
 }
@@ -446,62 +433,55 @@ func TestOrderServiceRefusesAnonymousWrites(t *testing.T) {
 // customer and as nobody, and the data must be as it was.
 func TestServicesRefuseNonStaffWrites(t *testing.T) {
 	ctx := context.Background()
-	c, err := openDB(t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { c.Close() })
-	if err := c.Schema.Create(ctx); err != nil {
-		t.Fatal(err)
-	}
-	cat := c.Category.Create().SetName("Keyboards").SaveX(ctx)
-	prod := c.Product.Create().SetSku("kb-1").SetName("Board").SetPriceCents(5000).SetCategoryID(cat.ID).SaveX(ctx)
-	cust := c.Customer.Create().SetName("Ada").SetEmail("ada@example.com").SaveX(ctx)
-	wh := c.Warehouse.Create().SetName("North").SaveX(ctx)
-	st := c.Stock.Create().SetWarehouseID(wh.ID).SetProductID(prod.ID).SetQuantity(5).SaveX(ctx)
-	o := c.Order.Create().SetCustomerID(cust.ID).SetWarehouseID(wh.ID).SetStatus(vorder.StatusPAID).SaveX(ctx)
+	c := openDB(t)
+	cat := insert(t, c, &veloxgen.Category{Name: "Keyboards"})
+	prod := insert(t, c, &veloxgen.Product{Sku: "kb-1", Name: "Board", PriceCents: 5000, CategoryID: cat.ID})
+	cust := insert(t, c, &veloxgen.Customer{Name: "Ada", Email: "ada@example.com"})
+	wh := insert(t, c, &veloxgen.Warehouse{Name: "North"})
+	st := insert(t, c, &veloxgen.Stock{WarehouseID: wh.ID, ProductID: prod.ID, Quantity: 5})
+	o := insert(t, c, &veloxgen.Order{CustomerID: cust.ID, WarehouseID: wh.ID, Status: veloxgen.OrderStatusPAID})
 
 	cats, prods, custs, whs, stocks := categorysvc.New(c), productsvc.New(c), customersvc.New(c), warehousesvc.New(c), stocksvc.New(c)
 	orders := order.New(c)
 	calls := map[string]func(context.Context) error{
 		"category.Create": func(ctx context.Context) error {
-			_, err := cats.Create(ctx, categoryclient.CreateCategoryInput{Name: "x"})
+			_, err := cats.Create(ctx, veloxgen.CreateCategoryInput{Name: "x"})
 			return err
 		},
 		"category.Update": func(ctx context.Context) error {
-			_, err := cats.Update(ctx, cat.ID, categoryclient.UpdateCategoryInput{})
+			_, err := cats.Update(ctx, cat.ID, veloxgen.UpdateCategoryInput{})
 			return err
 		},
 		"category.Delete": func(ctx context.Context) error { return cats.Delete(ctx, cat.ID) },
 		"product.Create": func(ctx context.Context) error {
-			_, err := prods.Create(ctx, productclient.CreateProductInput{})
+			_, err := prods.Create(ctx, veloxgen.CreateProductInput{})
 			return err
 		},
 		"product.Update": func(ctx context.Context) error {
-			_, err := prods.Update(ctx, prod.ID, productclient.UpdateProductInput{})
+			_, err := prods.Update(ctx, prod.ID, veloxgen.UpdateProductInput{})
 			return err
 		},
 		"product.Delete": func(ctx context.Context) error { return prods.Delete(ctx, prod.ID) },
 		"customer.Create": func(ctx context.Context) error {
-			_, err := custs.Create(ctx, customerclient.CreateCustomerInput{})
+			_, err := custs.Create(ctx, veloxgen.CreateCustomerInput{})
 			return err
 		},
 		"customer.Update": func(ctx context.Context) error {
-			_, err := custs.Update(ctx, cust.ID, customerclient.UpdateCustomerInput{})
+			_, err := custs.Update(ctx, cust.ID, veloxgen.UpdateCustomerInput{})
 			return err
 		},
 		"customer.Delete": func(ctx context.Context) error { return custs.Delete(ctx, cust.ID) },
 		"warehouse.Create": func(ctx context.Context) error {
-			_, err := whs.Create(ctx, warehouseclient.CreateWarehouseInput{})
+			_, err := whs.Create(ctx, veloxgen.CreateWarehouseInput{})
 			return err
 		},
 		"warehouse.Update": func(ctx context.Context) error {
-			_, err := whs.Update(ctx, wh.ID, warehouseclient.UpdateWarehouseInput{})
+			_, err := whs.Update(ctx, wh.ID, veloxgen.UpdateWarehouseInput{})
 			return err
 		},
 		"warehouse.Delete": func(ctx context.Context) error { return whs.Delete(ctx, wh.ID) },
 		"stock.Create": func(ctx context.Context) error {
-			_, err := stocks.Create(ctx, stockclient.CreateStockInput{})
+			_, err := stocks.Create(ctx, veloxgen.CreateStockInput{})
 			return err
 		},
 		"stock.Adjust": func(ctx context.Context) error { _, err := stocks.Adjust(ctx, st.ID, 100); return err },
@@ -527,21 +507,21 @@ func TestServicesRefuseNonStaffWrites(t *testing.T) {
 
 	staff := viewer.With(ctx, viewer.Viewer{Staff: true})
 	for name, n := range map[string]func() (int, error){
-		"categories": func() (int, error) { return c.Category.Query().Count(staff) },
-		"products":   func() (int, error) { return c.Product.Query().Count(staff) },
-		"customers":  func() (int, error) { return c.Customer.Query().Count(staff) },
-		"warehouses": func() (int, error) { return c.Warehouse.Query().Count(staff) },
-		"stocks":     func() (int, error) { return c.Stock.Query().Count(staff) },
-		"orders":     func() (int, error) { return c.Order.Query().Count(staff) },
+		"categories": func() (int, error) { return c.Query[veloxgen.Category]().Count(staff) },
+		"products":   func() (int, error) { return c.Query[veloxgen.Product]().Count(staff) },
+		"customers":  func() (int, error) { return c.Query[veloxgen.Customer]().Count(staff) },
+		"warehouses": func() (int, error) { return c.Query[veloxgen.Warehouse]().Count(staff) },
+		"stocks":     func() (int, error) { return c.Query[veloxgen.Stock]().Count(staff) },
+		"orders":     func() (int, error) { return c.Query[veloxgen.Order]().Count(staff) },
 	} {
 		if got, err := n(); err != nil || got != 1 {
 			t.Errorf("%s: %d (err %v) after refused writes, want 1", name, got, err)
 		}
 	}
-	if got := c.Stock.GetX(staff, st.ID).Quantity; got != 5 {
+	if got := get[veloxgen.Stock](t, staff, c, st.ID).Quantity; got != 5 {
 		t.Errorf("stock quantity %d after refused writes, want 5", got)
 	}
-	if got := c.Order.GetX(staff, o.ID).Status; got != vorder.StatusPAID {
+	if got := get[veloxgen.Order](t, staff, c, o.ID).Status; got != veloxgen.OrderStatusPAID {
 		t.Errorf("order moved to %s by a refused write", got)
 	}
 }

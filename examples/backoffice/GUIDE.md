@@ -24,7 +24,7 @@ If you know gRPC, the mapping is close to one to one:
 | gRPC | here |
 |---|---|
 | `.proto` messages and services | velox schema in `schema/`, plus `sdl/*.graphql` |
-| `protoc` + `protoc-gen-go-grpc` | `go generate`: velox, then `go tool gqlc` |
+| `protoc` + `protoc-gen-go-grpc` | `go generate`: velox-gen, then `go tool gqlc` |
 | `XServer` interface | each entity's `Resolver` interface, `graph/<entity>/generated.go` |
 | the handler implementing it | `graph/<entity>.Handler`, handing each call to `internal/service/<entity>` |
 | `RegisterXServer(s, impl)` | nothing to write: gqlc generates `graph.Wire`, which constructs every `Handler` |
@@ -41,7 +41,7 @@ become the library's dependencies.
 ## 1. Define the service
 
 **The data model is velox schema**, one Go type per entity. This is the only
-source of both the ORM and the GraphQL types:
+source of the ORM, the tables and the GraphQL types:
 
 ```go
 // schema/catalog.go
@@ -49,52 +49,58 @@ type Product struct{ velox.Schema }
 
 func (Product) Fields() []velox.Field {
 	return []velox.Field{
-		field.String("sku").NotEmpty().Unique(),
-		field.String("name").NotEmpty().Annotations(graphql.OrderField("NAME")),
-		field.Int("price_cents").NonNegative().Annotations(graphql.OrderField("PRICE")),
+		field.Int64("category_id").Annotations(fkOnly),
+		field.String("sku").NotEmpty().Unique().Annotations(graphql.WhereOps()),
+		field.String("name").NotEmpty().
+			Annotations(graphql.OrderField("NAME"), graphql.WhereOps()),
+		field.Int64("price_cents").NonNegative().
+			Annotations(graphql.OrderField("PRICE"), graphql.WhereOps()),
 	}
 }
 
 func (Product) Edges() []velox.Edge {
 	return []velox.Edge{
-		edge.From("category", Category.Type).Ref("products").Unique().Required(),
-		edge.To("stocks", Stock.Type).Annotations(graphql.Skip(graphql.SkipInputs)),
+		edge.From("category", Category.Type).Ref("products").Unique().Required().
+			Field("category_id").Annotations(graphql.WhereEdge()),
+		edge.To("stocks", Stock.Type).Annotations(noInputs, requiresScopes("inventory:read")),
+		edge.To("order_items", OrderItem.Type).Annotations(noInputs),
 	}
 }
 
-func (Product) Annotations() []schema.Annotation {
-	return []schema.Annotation{
-		graphql.RelayConnection(),                                 // products(first, after, where, orderBy)
-		graphql.WhereInputFields("sku", "name", "price_cents"),    // filterable columns, opt-in
-		graphql.WhereInputEdges("category"),
-		graphql.QueryField(),
-		graphql.Mutations(graphql.MutationCreate(), graphql.MutationUpdate()),
-	}
+func (Product) Indexes() []velox.Index {
+	return []velox.Index{index.Fields("category_id")}
+}
+
+func (Product) Annotations() []velox.Annotation {
+	return []velox.Annotation{graphql.QueryField(), graphql.RelayConnection(), editable}
 }
 ```
 
-Two decisions in there are about the API, not the data:
+`schema/authz.go` names the annotations used more than once: `editable` is
+`graphql.Mutations(graphql.MutationCreate, graphql.MutationUpdate)`,
+`noInputs` keeps an edge out of both inputs, `fkOnly` keeps a foreign key out
+of the GraphQL type, where its edge stands for it, and `requiresScopes` puts
+graphql-go's `@requiresScopes` on a field. Three decisions in there are about
+the API, not the data:
 
-- **Which writes to expose.** velox would generate a create and an update for
-  every entity, writing any column. Where a row carries a rule -- an order's
-  status, an item's price, a stock count -- the entity gets no velox mutation,
-  and its changes are operations written by hand (below).
-- **`graphql.Skip(graphql.SkipInputs)` on to-many edges.** Without it the
-  create and update inputs carry `stockIDs`, `addStockIDs`, ... and a client
-  can move rows between parents by id.
+- **Which writes to expose.** velox-graphql would write a create and an
+  update input for every entity, writing any column. Where a row carries a
+  rule -- an order's status, an item's price, a stock count -- the entity
+  gets none, and its changes are operations written by hand (below).
+- **`noInputs` on to-many edges.** Without it the create and update inputs
+  carry `stockIDs`, `addStockIDs`, ... and a client can move rows between
+  parents by id.
+- **Filtering is opt-in per column.** A column is in `ProductWhereInput` only
+  with `graphql.WhereOps()`, and an edge only with `graphql.WhereEdge()`.
 
-A computed field is declared with the entity, together with what its
-resolver reads, so velox loads it:
-
-```go
-// schema/sales.go, in Order's Annotations
-graphql.Resolvers(
-	graphql.Map("totalCents", "Int!").Loads("items"), // sums every item's price
-),
-```
+Every foreign key gets an index: velox-gen's migration review names each one
+that lacks it, since the edge, its batched reads and a delete of the parent
+all look rows up by it.
 
 **What velox does not generate is SDL in `sdl/`**, one file per entity:
-lookups by id, deletes, domain operations.
+lookups by id, deletes, domain operations, a federation `@key`. Plus
+`sdl/schema.graphql`, which declares the create and update mutations whose
+inputs velox wrote, and the subgraph's federation `@link`.
 
 ```graphql
 # sdl/order.graphql
@@ -105,24 +111,38 @@ extend type Mutation {
   cancelOrder(id: ID!): Order!
   deleteOrder(id: ID!): ID!
 }
+
+extend type Order @key(fields: "id")
+```
+
+A computed field is declared with the entity and answered by a resolver:
+
+```go
+// schema/sales.go, in Order's Annotations
+graphql.Resolvers(
+	graphql.Map("totalCents", "Int!").
+		WithComment("Sum of quantity times unit price over the items."),
+),
 ```
 
 **How the two become Go is `gqlc.yaml`.** The keys an ORM-backed service
 needs:
 
 ```yaml
+schema: [veloxgen/*.graphql, sdl/*.graphql]
 models:
   Time: time.Time
-  ID: int                         # velox keys rows by int
+  ID: int64                       # velox keys rows by int64
 modelDirective: { name: goModel, arg: model }
-autoBind: [./velox/entity]        # bind SDL types to velox's own entity types
+fieldDirective: { name: goField, forceResolverArg: forceResolver }
+autoBind: [./veloxgen]            # bind SDL types to velox's own entity types
 groups:
   trimPrefix: velox_              # velox_product.graphql is the product group
-  rename: { schema: root }        # velox's shared file is root
+  rename: { velox: root, schema: root }
 rootFields: returnType            # createProduct goes to the product group
-zeroForNullInputs: true           # velox's clearX: Boolean is a Go bool
-inlineAccessors: true             # edge accessors read loaded edges: no goroutine each
-inline: [Order.totalCents]        # nor this resolver, which sums loaded items
+zeroForNullInputs: true           # velox's xIsNil and clearX are Go bools
+inputListPointers: true           # []*XWhereInput, as velox's methods take them
+inlineAccessors: true             # to-one edges answer from the batch: no goroutine each
 scaffold:                         # which type implements each group
   product: graph/product.Handler  # in the group's own package
   # ...
@@ -134,17 +154,26 @@ scaffold:                         # which type implements each group
 
     go generate
 
-It runs velox (`generate.go`), then `go tool gqlc -config gqlc.yaml`, in about
-six seconds. What comes out:
+It runs `velox-gen` with the velox-graphql plugin, then `go tool gqlc
+-config gqlc.yaml`, then checks the migrations are current, in about five
+seconds. What comes out:
 
 | Path | What | Edit it? |
 |---|---|---|
-| `velox/` | the ORM: clients, queries, entities, migrations | no |
+| `veloxgen/` | the ORM: entities, column handles, edge methods, and one `velox_<entity>.graphql` each | no |
 | `graph/<entity>/generated.go` | the entity's `Resolver` interface, argument structs and `Bindings` | no |
 | `graph/<entity>/<entity>.resolvers.go` | stubs for methods the `Handler` lacks, in the same package | yes -- yours from then on |
 | `graph/model/<entity>/models.go` | types gqlc had to write, such as `PlaceOrderInput`; only order has any | no |
 | `graph/schema.go` | `NewSchema(entities, opts...)` over the embedded SDL | no |
 | `graph/wire.go` | `Wire(services)`: every entity's `Handler` constructed, and their bindings | no |
+
+The tables are not generated on each run. After a change to `schema/`, write
+the migration that brings each dialect's directory to it, and review it:
+
+    go tool velox-gen migrate diff -dir migrations/sqlite -dialect sqlite -name <what> ./schema
+    go tool velox-gen migrate diff -dir migrations/postgres -dialect postgres -name <what> ./schema
+
+Until you do, `go generate` fails, naming what the schema changed.
 
 A package gqlc stops writing is deleted on the next run, so a type that
 moves to a velox binding does not leave its old model behind.
@@ -153,40 +182,44 @@ A group's interface holds only what nothing else answers. For product:
 
 ```go
 type Resolver interface {
-	CreateProduct(ctx context.Context, args CreateProductArgs) (*entity.Product, error)
-	UpdateProduct(ctx context.Context, args UpdateProductArgs) (*entity.Product, error)
-	DeleteProduct(ctx context.Context, args DeleteProductArgs) (int, error)
-	Products(ctx context.Context, args ProductsArgs) (*entity.ProductConnection, error)
-	Product(ctx context.Context, args ProductArgs) (*entity.Product, error)
+	CreateProduct(ctx context.Context, args CreateProductArgs) (*veloxgen.Product, error)
+	UpdateProduct(ctx context.Context, args UpdateProductArgs) (*veloxgen.Product, error)
+	DeleteProduct(ctx context.Context, args DeleteProductArgs) (int64, error)
+	Products(ctx context.Context, args ProductsArgs) (*veloxgen.ProductConnection, error)
+	Product(ctx context.Context, args ProductArgs) (*veloxgen.Product, error)
 }
 ```
 
 Everything else is bound for you: columns to struct fields, `id` to velox's
-`ID int`, and edges -- including `Category.products`, a paged, filtered,
+`ID int64`, and edges -- including `Category.products`, a paged, filtered,
 ordered connection -- to velox's generated edge methods, whose arguments
-(`*entity.ProductOrder`, `*filter.ProductWhereInput`, `*gqlrelay.Cursor`) are
-velox's own types.
+(`*veloxgen.ProductOrder`, `*veloxgen.ProductWhereInput`,
+`*veloxgql.Cursor`) are velox's own types.
 
 ## 3. Implement: a service, and a resolver in front of it
 
 **The rules are a service**, one package per entity in `internal/service`,
-taking and returning velox's types, never GraphQL's argument structs:
+holding the `*velox.DB` and taking and returning velox's types, never
+GraphQL's argument structs:
 
 ```go
 // internal/service/product/product.go
-func (s *Service) Page(ctx context.Context, p PageArgs) (*entity.ProductConnection, error) {
-	opts := []entity.ProductPaginateOption{entity.WithProductOrder(p.OrderBy)}
-	if p.Where != nil {
-		opts = append(opts, entity.WithProductFilter(p.Where.Filter))
-	}
-	return s.client.Product.Query().Paginate(ctx, p.After, p.First, p.Before, p.Last, opts...)
+var products = veloxgen.Products // the column and edge handles
+
+func (s *Service) Page(ctx context.Context, p PageArgs) (*veloxgen.ProductConnection, error) {
+	return s.db.Query[veloxgen.Product]().Paginate(ctx, p.After, p.First, p.Before, p.Last,
+		veloxgen.WithProductOrder(p.OrderBy), veloxgen.WithProductFilter(p.Where))
 }
 
-func (s *Service) Get(ctx context.Context, id int) (*entity.Product, error) {
-	p, err := s.client.Product.Get(ctx, id)
-	return p, velox.MaskNotFound(err) // an id naming nothing is null
+func (s *Service) Get(ctx context.Context, id int64) (*veloxgen.Product, error) {
+	// an id naming nothing is null
+	return store.OrNil(s.db.Query[veloxgen.Product]().Where(products.ID.EQ(id)).One(ctx))
 }
 ```
+
+`internal/store` holds what every service does the same way: `OrNil`, a
+capped `List` (velox refuses a read with no `Limit`), and `Create` and
+`Update` from velox-graphql's inputs.
 
 **The entity's `Handler` hands each field to it**, beside the generated code
 in the same package, and is the only place GraphQL's argument structs are
@@ -194,11 +227,11 @@ read:
 
 ```go
 // graph/product/product.resolvers.go
-func (r *Handler) Products(ctx context.Context, args ProductsArgs) (*entity.ProductConnection, error) {
+func (r *Handler) Products(ctx context.Context, args ProductsArgs) (*veloxgen.ProductConnection, error) {
 	return r.svc.Page(ctx, productsvc.PageArgs(args))
 }
 
-func (r *Handler) Product(ctx context.Context, args ProductArgs) (*entity.Product, error) {
+func (r *Handler) Product(ctx context.Context, args ProductArgs) (*veloxgen.Product, error) {
 	return r.svc.Get(ctx, args.ID)
 }
 ```
@@ -210,25 +243,27 @@ only in tags. Where the shapes differ -- `placeOrder`'s input -- the
 
 Three habits, each because of something velox does:
 
-- **Let the query decide what loads.** `Paginate` reads the page's
-  selection, and a list resolver calls `CollectFields(ctx)` before `All`:
-  each selected edge is one query for every row, only selected columns are
-  read, and there is no `COUNT(*)` unless `totalCount` is asked for.
+- **Hand velox the rows a list resolver returns.** velox reads an edge for
+  every row of a batch in one statement, and a page's rows are a batch by
+  themselves; rows from a service's own query are not, so the `Handler`
+  passes them through `store.Batch` (velox's `veloxgql.Batch`). Each selected
+  edge is then one query for every row, only selected columns are read, and
+  there is no `COUNT(*)` unless `totalCount` is asked for.
   `orders { edges { node { customer items { product } } } }` over three
   orders of two items is four queries; one edge at a time it would be
-  thirteen. velox reads the selection through its `contrib/graphqlgo`
-  module, which `server.go` installs with one `graphqlgo.Collect()`.
-- **Declare what a computed field reads.** velox cannot see inside
-  `Order.totalCents`, which sums every item's price; `.Loads("items")` on its
-  `graphql.Map` tells it, and wherever orders are collected the items are
-  loaded whole, once for all of them. Undeclared, a client selecting
-  `items { quantity }` projects the price away and the total is 0, and a
-  customer list with order totals takes a query per order.
+  thirteen.
+- **Batch a computed field yourself.** velox batches an edge only when the
+  edge's own field reads it, so `Order.totalCents` calling `o.Items(ctx)`
+  would read each order's items alone. It asks graphql-go's `loader` instead,
+  and every total one wave asks for is one `GROUP BY` -- whatever the client
+  selected beside it. Beneath a nested edge it is occasionally one per
+  parent instead: a resolver that waited for velox's batch of the edge counts
+  as running again only once it runs, so the wave can flush in between.
 - **Take a count with a condition**, never a read-then-write:
   `quantity = quantity - n WHERE quantity >= n` (`stock.Take`). Twenty
   concurrent orders for five units place exactly five; velox's
-  `NonNegative()` does not check an `AddQuantity`. The database does
-  (`gen.FeatureCheckBounds` puts a `CHECK (quantity >= 0)` on the column), so
+  `NonNegative()` does not check an addition. The database does (Stock's
+  `sqlschema.Checks` puts a `CHECK (quantity >= 0)` on the table), so
   without the condition the orders past the fifth fail with
   `FAILED_PRECONDITION` rather than succeed -- the condition is still what
   turns them into a clean "not enough in stock".
@@ -241,15 +276,16 @@ rule raises its own:
 return apperr.New(apperr.FailedPrecondition, "order %d is %s, and this needs %v", id, o.Status, want)
 ```
 
-and `errors.go` maps what velox raises onto the same codes and masks the
-rest:
+and `errors.go` maps what velox raises onto the same codes -- a constraint
+by the kind velox reads from the driver's code, never by message text -- and
+masks the rest:
 
 | `extensions.code` | when |
 |---|---|
 | `NOT_FOUND` | the id named no row |
 | `BAD_USER_INPUT` | a field rule velox enforces, or an operation's own input check |
 | `CONFLICT` | a unique column already holds the value |
-| `FAILED_PRECONDITION` | a row still referenced, an order in the wrong status, not enough stock |
+| `FAILED_PRECONDITION` | a row still referenced, a CHECK refused, an order in the wrong status, not enough stock |
 | `UNAUTHENTICATED` | nobody is signed in and this needs someone |
 | `FORBIDDEN` | the viewer is signed in and may not do this |
 | `INTERNAL_SERVER_ERROR` | anything else; the message is fixed and the real error is logged |
@@ -259,8 +295,8 @@ rest:
 
 Two layers are assembled two ways, on purpose.
 
-**The services are fx's.** A service may depend on the database client and
-on other services, and fx works out the order:
+**The services are fx's.** A service may depend on the `*velox.DB` and on
+other services, and fx works out the order:
 
 ```go
 // internal/service/service.go
@@ -344,13 +380,17 @@ to anyone with their emails masked, orders are their owner's, stock levels are
 staff's. Another application draws those lines elsewhere with the same four
 mechanisms:
 
+The row rules are one velox filter, `service.ReadRules`, which `NewDB`
+opens the database with. Being the DB's, they are in every statement on it,
+and no code path added later can go around them.
+
 | Rule | Where | What it costs |
 |---|---|---|
-| Stock levels are internal | `@requiresScopes` on `Product.stocks`, put there by an annotation in `schema/catalog.go`, where the policy answers an empty list; and a read filter on every other stock query (`stock.HideLevels`): the `stocks` and `stock` roots, `Warehouse.stocks`, eager loads | nothing for `Product.stocks`: decided before anything resolves, so velox does not query stocks. Elsewhere one `WHERE false`: a shopper's list is empty and a lookup null, the same answer |
+| Stock levels are internal | `@requiresScopes` on `Product.stocks`, put there by an annotation in `schema/catalog.go`, where the policy answers an empty list; and a read rule on every other stock query (`stock.Filter`): the `stocks` and `stock` roots, `Warehouse.stocks`, any edge read | nothing for `Product.stocks`: decided before anything resolves, so velox does not query stocks. Elsewhere one `WHERE 1 = 0`: a shopper's list is empty and a lookup null, the same answer |
 | An email is personal data | `@requiresScopes` on `Customer.email`; the policy masks it (`c*@example.com`), except a customer's own address, decided per row by `graphql.RedactRow` | the column is read, since masking rewrites a value |
-| A customer sees only their orders | a velox read filter on every order query (`order.OwnOrders`), and on every order-line query, a line being theirs when its order is (`order.OwnOrderItems`) | one indexed `WHERE customer_orders = ?`, in the list, its count, a lookup by id and every eager load -- and for lines the same condition through their order, whether they are reached from an order, a product or the `orderItems` root; an anonymous read fails with `UNAUTHENTICATED` before any SQL |
-| A customer moves only their orders | the same condition in every order `UPDATE` (`transition`, in `internal/service/order`), and `placeOrder` refusing a `customerID` not the viewer's with `FORBIDDEN` | nothing extra: a read interceptor never sees an `UPDATE`, so without it a customer could pay someone else's order and be told only `NOT_FOUND` |
-| Every other write is staff's | each such service method calls `viewer.RequireStaff` -- `UNAUTHENTICATED` anonymously, `FORBIDDEN` for a customer -- and `mutationGate` in `authz.go` refuses the same calls again, first | the gate runs nothing: it reads the document, through fragments and without evaluating `@skip`, and denies any mutation not in `customerMutations`, so one added to the SDL is staff's until listed. It is not `@requiresScopes` because velox cannot put a directive on the mutations it generates |
+| A customer sees only their orders | a rule on every order statement, and on every order-line statement, a line being theirs when its order is (`order.Filter`) | one indexed `"customer_id" = ?`, in the list, its count, a lookup by id, every edge read and a router's fetch -- and for lines `EXISTS` of their order under the same condition, whether they are reached from an order, a product or the `orderItems` root; an anonymous read fails with `UNAUTHENTICATED` before any SQL |
+| A customer moves only their orders | the same rule, which velox ANDs into every order `UPDATE` and `DELETE` too, and `placeOrder` refusing a `customerID` not the viewer's with `FORBIDDEN` | nothing extra. A rule on reads alone would let a customer pay someone else's order and be told only `NOT_FOUND` |
+| Every other write is staff's | each such service method calls `viewer.RequireStaff` -- `UNAUTHENTICATED` anonymously, `FORBIDDEN` for a customer -- and `mutationGate` in `authz.go` refuses the same calls again, first | the gate runs nothing: it reads the document, through fragments and without evaluating `@skip`, and denies any mutation not in `customerMutations`, so one added to the SDL is staff's until listed. It is not `@requiresScopes` on each mutation because one added later would be open until someone annotated it; the gate refuses it until it is listed |
 
 And one kind of limit: `WithMaxDepth(10)` and a cost budget priced by the page
 each connection asks for (`Connections: true`), both checked from the plan,
@@ -364,15 +404,17 @@ middleware reads anything but the `Viewer`.
 ### A federation subgraph
 
 Other services in a federated graph refer to this one's products, customers
-and orders. `key("id")` in `schema/*.go` puts `@key` on them, velox adds the
-Federation v2 `@link`, and `gqlc.yaml`'s `federation: true` makes
-`graph.NewSchema` take the entity resolvers. The service that owns each type
-answers it -- `product.Service.Entity`, `customer.Service.Entity`,
-`order.Service.Entity`, one `graphqlgo.Entities` each -- and
-`service.Services.Entities` lists them. A router's batch of references is one query
-per type, collected for what it selected, and an order fetched through the
-router passes the same ownership filter as one fetched by a client
-(`federation_scenarios_test.go`).
+and orders. Each has `extend type X @key(fields: "id")` in its `sdl/` file,
+`sdl/schema.graphql` adds the Federation v2 `@link`, and `gqlc.yaml`'s
+`federation: true` makes `graph.NewSchema` take the entity resolvers. The
+service that owns each type answers it -- `product.Service.Entity`,
+`customer.Service.Entity`, `order.Service.Entity`, one `store.Entities` each
+-- and `service.Services.Entities` lists them. A router's batch of
+references is one query per type, and the edges it selects one more each;
+an order fetched through the router passes the same ownership rule as one
+fetched by a client (`federation_scenarios_test.go`). Unlike a page, the
+fetch reads every column of its type: velox narrows only the queries it
+makes itself.
 
 ## 6. Call it
 
@@ -410,13 +452,23 @@ The last one answers:
 Adding a `Supplier`, with `Product.supplier` pointing at it -- done on a copy
 of the example.
 
-**Declare it.** The type in `schema/inventory.go` (22 lines), one edge on
-Product, which type implements the new group, and where its service will
+**Declare it.** The type in `schema/inventory.go` (18 lines), an optional
+foreign key, its edge and its index on Product, the mutations velox wrote
+inputs for, which type implements the new group, and where its service will
 live -- a type and a constructor for now, with its field in `Services`, so
 that what gqlc scaffolds takes the service and not the whole struct:
 
 ```go
-edge.From("supplier", Supplier.Type).Ref("products").Unique(),
+// schema/catalog.go, in Product
+field.Int64("supplier_id").Optional().Nillable().Annotations(fkOnly),
+edge.From("supplier", Supplier.Type).Ref("products").Unique().Field("supplier_id"),
+index.Fields("supplier_id"),
+```
+
+```graphql
+# sdl/schema.graphql, in Mutation
+createSupplier(input: CreateSupplierInput!): Supplier!
+updateSupplier(id: ID!, input: UpdateSupplierInput!): Supplier!
 ```
 
 ```yaml
@@ -426,18 +478,32 @@ scaffold:
 
 ```go
 // internal/service/supplier/supplier.go
-type Service struct{ client *velox.Client }
+type Service struct{ db *velox.DB }
 
-func New(client *velox.Client) *Service { return &Service{client: client} }
+func New(db *velox.DB) *Service { return &Service{db: db} }
 
 // internal/service/service.go
 supplier.New,                // in Module's fx.Provide
 Supplier *supplier.Service   // in Services
 ```
 
-**Generate.** `go generate` (3.6 s, a second run over the same input) writes
+**Generate.** `go generate` writes `veloxgen/supplier.go`, its SDL,
 `graph/supplier/generated.go` and, in the same package,
-`graph/supplier/supplier.resolvers.go`:
+`graph/supplier/supplier.resolvers.go` -- and then fails, because the
+schema now holds a change no migration writes:
+
+    velox-gen: migrate diff: migrations/sqlite/schema.json is out of date:
+      create-table suppliers
+      add-column products.supplier_id
+      add-index products.products_product_supplier_id
+      add-foreign-key products.products_suppliers_products
+
+**Write the migrations**, one command per dialect (section 2), and read what
+they will do: on PostgreSQL the index is built `CONCURRENTLY` and the foreign
+key added `NOT VALID` and then validated, in a second file of their own; on
+SQLite, which cannot add a foreign key, `products` is rebuilt. `go generate`
+then passes (4.3 s, a repeat run over the same input). The scaffolded
+`Handler`:
 
 ```go
 // Handler implements the supplier group's Resolver.
@@ -451,21 +517,22 @@ var _ Resolver = (*Handler)(nil)
 // The generated Wire calls it.
 func NewHandler(dep *supplier.Service) *Handler { return &Handler{dep: dep} }
 
-// CreateSupplier resolves Mutation.createSupplier.
-func (r *Handler) CreateSupplier(ctx context.Context, args CreateSupplierArgs) (*entity.Supplier, error) {
-	panic("not implemented: Mutation.createSupplier")
+// Suppliers resolves Query.suppliers.
+func (r *Handler) Suppliers(ctx context.Context) ([]*veloxgen.Supplier, error) {
+	panic("not implemented: Query.suppliers")
 }
 
+// CreateSupplier resolves Mutation.createSupplier.
 // UpdateSupplier resolves Mutation.updateSupplier.
-// Suppliers resolves Query.suppliers.
 ```
 
 and one more line in `graph/wire.go`,
 `supplier.Bindings(supplier.NewHandler(d.Supplier))`. The type, its
 constructor and three stubs. (Generated before `Services` has the field, the
-constructor takes all of `Services` instead, and gqlc says so.) `Supplier.id` binds to velox's `ID`, `Supplier.products` -- a
-full connection -- to velox's edge method, and `Product.supplier` likewise;
-none of them is yours to write.
+constructor takes all of `Services` instead, and gqlc says so.)
+`Supplier.id` binds to velox's `ID`, `Supplier.products` -- a full
+connection, since Product is one -- to velox's edge method, and
+`Product.supplier` likewise; none of them is yours to write.
 
 **Build.** `go build ./...` passes, stubs and all, and the schema builds:
 the new entity is already wired.
@@ -479,29 +546,26 @@ which is the reminder that the list changed:
 entity's:
 
 ```go
-func (s *Service) List(ctx context.Context) ([]*entity.Supplier, error) {
-	q, err := s.client.Supplier.Query().CollectFields(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return q.All(ctx)
+func (s *Service) List(ctx context.Context) ([]*veloxgen.Supplier, error) {
+	return store.List(ctx, s.db.Query[veloxgen.Supplier]().OrderBy(suppliers.ID.Asc()))
 }
 
-func (s *Service) Create(ctx context.Context, in supplierclient.CreateSupplierInput) (*entity.Supplier, error) {
+func (s *Service) Create(ctx context.Context, in veloxgen.CreateSupplierInput) (*veloxgen.Supplier, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Supplier.Create().SetInput(in).Save(ctx)
+	return store.Create[veloxgen.Supplier](ctx, s.db, in)
 }
 // Update likewise.
 ```
 
-and one line per stub in the `Handler`, which was scaffolded holding the
-service:
+and a line or two per stub in the `Handler`, which was scaffolded holding
+the service; a list goes through `store.Batch` (section 3):
 
 ```go
-func (r *Handler) Suppliers(ctx context.Context) ([]*entity.Supplier, error) {
-	return r.dep.List(ctx)
+func (r *Handler) Suppliers(ctx context.Context) ([]*veloxgen.Supplier, error) {
+	rows, err := r.dep.List(ctx)
+	return store.Batch(ctx, rows, err)
 }
 ```
 
@@ -514,22 +578,24 @@ by the gate, with nothing added to it. Running `go generate` again leaves the
 filled-in `Handler` byte for byte as it was; a field added later arrives as
 one new stub at its end.
 
-**60 lines by hand**, not counting blank ones: 23 of schema, 1 of
-configuration, 3 to provide the service (two lines and an import), 29 of
-service (7 of them the staff checks), 3 in the `Handler`, and one in the test
-that pins the group list. No signature typed, no type converted, and nothing
+**60 lines by hand**, not counting blank ones: 21 of schema, 2 of SDL, 1 of
+configuration, 3 to provide the service (two lines and an import), 27 of
+service (6 of them the staff checks), 5 in the `Handler` (an import among
+them), and one in the test that pins the group list -- plus the two
+migration commands. No signature typed, no type converted, and nothing
 registered for GraphQL: the Handler's type and constructor were scaffolded
 and `Wire` picked it up.
 
 That is 21 more than the same entity took when each resolver held its own
-queries (39). They are the service -- a second type, a constructor, a method
-per operation -- and its staff checks. What they buy is that the rules do not
-live in GraphQL code: a job or a test calls `supplier.Service` without an
-argument struct and meets the same checks, and changing an entity's rules
-recompiles what uses that entity's service and nothing else: its own
-`graph/<entity>` package, `internal/service`, and any service that calls it
--- the order service calls stock's, so an edit to stock reaches order's
-packages as well. An entity whose service does not use it is not rebuilt.
+queries (39), measured with the velox this example used before. They are the
+service -- a second type, a constructor, a method per operation -- and its
+staff checks. What they buy is that the rules do not live in GraphQL code: a
+job or a test calls `supplier.Service` without an argument struct and meets
+the same checks, and changing an entity's rules recompiles what uses that
+entity's service and nothing else: its own `graph/<entity>` package,
+`internal/service`, and any service that calls it -- the order service calls
+stock's, so an edit to stock reaches order's packages as well. An entity
+whose service does not use it is not rebuilt.
 
 ## 8. Test it
 
@@ -546,7 +612,7 @@ removing the rule and watching the test fail:
 | `TestOrderLifecycle` | the state machine, and stock returned on cancel |
 | `TestConcurrentOrdersCannotOversell` | twenty racing orders for five units place five |
 | `TestReadAndDeleteByID` | null for a missing id; what a delete may take with it |
-| `TestOrdersAreAFixedNumberOfQueries` | eager loading across entities, and no COUNT nobody asked for |
+| `TestOrdersAreAFixedNumberOfQueries` | one query per edge level across entities, totals in one `GROUP BY`, and no COUNT nobody asked for |
 | `TestScenario*` (`scenarios_test.go`) | what large clients send: Relay fragments and variables over fifty orders, projected columns in the SQL, a count badge beside a list, a nested connection, a computed field under projection and in a nested page |
 | `TestScenarioRouter*`, `TestScenarioServiceSDLIsComposable` (`federation_scenarios_test.go`) | a router's batch of thirteen references is two queries; several types, one query each; ownership holds through `_entities`; `_service` carries one federation link and every key |
 | `TestScenario*` (`authz_scenarios_test.go`) | a withheld edge costs no query; masked personal data; a customer's orders filtered in SQL, by list, count, id and edge, and written only by their owner; catalog and stock writes staff-only; anonymous reads fail closed; deep and wide queries refused with no SQL, and an ordinary page is not |
@@ -561,8 +627,15 @@ removing the rule and watching the test fail:
 ## Reference: what velox cannot check for you
 
 - **A validator checks the values velox writes, not the result of an
-  `AddX`.** `AddQuantity(-n)` is `quantity = quantity + -n` in the database,
-  so `NonNegative()` never sees the result. Generate with
-  `gen.FeatureCheckBounds` so the database refuses it
-  (`TestScenarioStockCannotGoNegativeWhateverThePath`), and take a count with
-  a condition in the same statement, as `stock.Take` does (section 3).
+  addition.** `Quantity.Sub(n)` is `quantity = quantity - n` in the
+  database, so `NonNegative()` never sees the result. Declare the bound as a
+  CHECK too (`sqlschema.Checks` in the schema's annotations) so the database
+  refuses it (`TestScenarioStockCannotGoNegativeWhateverThePath`), and take a
+  count with a condition in the same statement, as `stock.Take` does
+  (section 3).
+- **A computed field's reads are not batched.** velox batches an edge only
+  when the edge's own field reads it; a resolver that reads one reads it for
+  its own row alone. Batch it yourself, as `Order.totalCents` does with a
+  loader (section 3).
+- **A foreign key with no index** is named by `velox-gen migrate diff` in a
+  `review:` comment, not refused; read the migration before committing it.

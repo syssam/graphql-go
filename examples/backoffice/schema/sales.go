@@ -3,35 +3,36 @@ package schema
 import (
 	"github.com/syssam/velox"
 	"github.com/syssam/velox/contrib/graphql"
-	"github.com/syssam/velox/schema"
 	"github.com/syssam/velox/schema/edge"
 	"github.com/syssam/velox/schema/field"
+	"github.com/syssam/velox/schema/index"
 	"github.com/syssam/velox/schema/mixin"
 )
 
+// Customer places orders.
 type Customer struct{ velox.Schema }
 
+// Fields returns the columns after the ID. The email is personal data:
+// masked for anyone without the scope (authz.go).
 func (Customer) Fields() []velox.Field {
 	return []velox.Field{
 		field.String("name").NotEmpty(),
-		// Personal data: masked for anyone without the scope (authz.go).
 		field.String("email").NotEmpty().Unique().
 			Annotations(requiresScopes("customer:pii")),
 	}
 }
 
+// Edges returns the customer's orders.
 func (Customer) Edges() []velox.Edge {
 	return []velox.Edge{
-		edge.To("orders", Order.Type).Annotations(graphql.Skip(graphql.SkipInputs)),
+		edge.To("orders", Order.Type).Annotations(noInputs),
 	}
 }
 
-func (Customer) Annotations() []schema.Annotation {
-	return []schema.Annotation{
-		key("id"), // a federation entity: other subgraphs refer to it by id
-		graphql.QueryField(),
-		graphql.Mutations(graphql.MutationCreate(), graphql.MutationUpdate()),
-	}
+// Annotations gives customers a root field and velox's create and update.
+// Customer is a federation entity too, declared in sdl/customer.graphql.
+func (Customer) Annotations() []velox.Annotation {
+	return []velox.Annotation{graphql.QueryField(), editable}
 }
 
 // Order has no velox mutations. It is created by placeOrder and moves
@@ -39,38 +40,47 @@ func (Customer) Annotations() []schema.Annotation {
 // each of which checks the state it moves from.
 type Order struct{ velox.Schema }
 
+// Mixin adds created_at and updated_at.
 func (Order) Mixin() []velox.Mixin {
 	return []velox.Mixin{mixin.Time{}}
 }
 
+// Fields returns the columns after the ID and the mixin's.
 func (Order) Fields() []velox.Field {
 	return []velox.Field{
-		field.Enum("status").Values("PENDING", "PAID", "SHIPPED", "CANCELLED").Default("PENDING"),
+		field.Int64("customer_id").Annotations(fkOnly),
+		field.Int64("warehouse_id").Annotations(fkOnly),
+		field.Enum("status").Values("PENDING", "PAID", "SHIPPED", "CANCELLED").Default("PENDING").
+			Annotations(graphql.WhereOps()),
 	}
 }
 
+// Edges returns the customer, the warehouse the items were taken from,
+// which is where a cancellation puts them back, and the order's lines.
 func (Order) Edges() []velox.Edge {
 	return []velox.Edge{
-		edge.From("customer", Customer.Type).Ref("orders").Unique().Required(),
-		// The warehouse the items were taken from, which is where a
-		// cancellation puts them back.
-		edge.From("warehouse", Warehouse.Type).Ref("orders").Unique().Required(),
+		edge.From("customer", Customer.Type).Ref("orders").Unique().Required().
+			Field("customer_id").Annotations(graphql.WhereEdge()),
+		edge.From("warehouse", Warehouse.Type).Ref("orders").Unique().Required().Field("warehouse_id"),
 		edge.To("items", OrderItem.Type),
 	}
 }
 
-func (Order) Annotations() []schema.Annotation {
-	return []schema.Annotation{
-		key("id"), // a federation entity: other subgraphs refer to it by id
-		graphql.RelayConnection(),
-		graphql.WhereInputFields("status"),
-		graphql.WhereInputEdges("customer"),
+// Indexes keys both foreign keys. customer_id is also the column a
+// customer's every order read is narrowed by (internal/service/readrules.go).
+func (Order) Indexes() []velox.Index {
+	return []velox.Index{index.Fields("customer_id"), index.Fields("warehouse_id")}
+}
+
+// Annotations makes orders a Relay connection; Order is a federation
+// entity too, declared in sdl/order.graphql.
+// totalCents is computed, not stored: its resolver sums every item.
+func (Order) Annotations() []velox.Annotation {
+	return []velox.Annotation{
 		graphql.QueryField(),
-		// totalCents is computed, not stored: its resolver sums every item.
-		// Loads is what makes velox load the items whole whenever it is
-		// selected, whatever the client selected beneath items.
+		graphql.RelayConnection(),
 		graphql.Resolvers(
-			graphql.Map("totalCents", "Int!").Loads("items").
+			graphql.Map("totalCents", "Int!").
 				WithComment("Sum of quantity times unit price over the items."),
 		),
 	}
@@ -80,23 +90,30 @@ func (Order) Annotations() []schema.Annotation {
 // the product had then, and never edited.
 type OrderItem struct{ velox.Schema }
 
+// Fields returns the columns after the ID.
 func (OrderItem) Fields() []velox.Field {
 	return []velox.Field{
-		field.Int("quantity").Positive(),
-		field.Int("unit_price_cents").NonNegative(),
+		field.Int64("order_id").Annotations(fkOnly),
+		field.Int64("product_id").Annotations(fkOnly),
+		field.Int64("quantity").Positive(),
+		field.Int64("unit_price_cents").NonNegative(),
 	}
 }
 
+// Edges returns the order the line is in and the product it is of.
 func (OrderItem) Edges() []velox.Edge {
 	return []velox.Edge{
-		edge.From("order", Order.Type).Ref("items").Unique().Required(),
-		edge.From("product", Product.Type).Ref("order_items").Unique().Required(),
+		edge.From("order", Order.Type).Ref("items").Unique().Required().Field("order_id"),
+		edge.From("product", Product.Type).Ref("order_items").Unique().Required().Field("product_id"),
 	}
 }
 
-func (OrderItem) Annotations() []schema.Annotation {
-	return []schema.Annotation{
-		// An order's items are a plain list, not a connection; see Stock.
-		graphql.QueryField(),
-	}
+// Indexes keys both foreign keys: an order's lines, and a product's.
+func (OrderItem) Indexes() []velox.Index {
+	return []velox.Index{index.Fields("order_id"), index.Fields("product_id")}
+}
+
+// Annotations gives order lines a root field.
+func (OrderItem) Annotations() []velox.Annotation {
+	return []velox.Annotation{graphql.QueryField()}
 }

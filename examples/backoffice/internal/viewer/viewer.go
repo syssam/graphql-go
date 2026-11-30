@@ -30,7 +30,7 @@ const (
 // only their own orders; it is zero for staff and for an anonymous caller.
 type Viewer struct {
 	Staff      bool
-	CustomerID int
+	CustomerID int64
 }
 
 // Anonymous reports whether nobody signed in.
@@ -98,7 +98,7 @@ func Parse(h string) (Viewer, bool) {
 	case h == "staff":
 		return Viewer{Staff: true}, true
 	case strings.HasPrefix(h, "customer:"):
-		id, err := strconv.Atoi(strings.TrimPrefix(h, "customer:"))
+		id, err := strconv.ParseInt(strings.TrimPrefix(h, "customer:"), 10, 64)
 		if err != nil || id <= 0 {
 			return Viewer{}, false
 		}

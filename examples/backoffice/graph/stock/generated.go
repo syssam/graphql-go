@@ -7,46 +7,47 @@ import (
 	"context"
 
 	"github.com/syssam/graphql-go"
-	stock "github.com/syssam/graphql-go/examples/backoffice/velox/client/stock"
-	entity "github.com/syssam/graphql-go/examples/backoffice/velox/entity"
+	veloxgen "github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
 type CreateStockArgs struct {
-	Input stock.CreateStockInput `graphql:"input"`
+	Input veloxgen.CreateStockInput `graphql:"input"`
 }
 
 type AdjustStockArgs struct {
-	ID    int `graphql:"id"`
-	Delta int `graphql:"delta"`
+	ID    int64 `graphql:"id"`
+	Delta int   `graphql:"delta"`
 }
 
 type DeleteStockArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 type StockArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 // Resolver has a method for each field no Go value answers by itself: every
 // root field, and each field not bound to a struct field or method.
 type Resolver interface {
 	// CreateStock resolves Mutation.createStock.
-	CreateStock(ctx context.Context, args CreateStockArgs) (*entity.Stock, error)
+	CreateStock(ctx context.Context, args CreateStockArgs) (*veloxgen.Stock, error)
 	// AdjustStock resolves Mutation.adjustStock.
 	//
 	// Adds delta to the count, which may be negative but may not take it below zero.
-	AdjustStock(ctx context.Context, args AdjustStockArgs) (*entity.Stock, error)
+	AdjustStock(ctx context.Context, args AdjustStockArgs) (*veloxgen.Stock, error)
 	// DeleteStock resolves Mutation.deleteStock.
 	//
 	// Deletes the Stock and returns its id.
-	DeleteStock(ctx context.Context, args DeleteStockArgs) (int, error)
+	DeleteStock(ctx context.Context, args DeleteStockArgs) (int64, error)
 	// Stocks resolves Query.stocks.
-	Stocks(ctx context.Context) ([]*entity.Stock, error)
+	//
+	// The Stock nodes, as the application's resolver returns them.
+	Stocks(ctx context.Context) ([]*veloxgen.Stock, error)
 	// Stock resolves Query.stock.
 	//
 	// The Stock with this id, or null if there is none.
-	Stock(ctx context.Context, args StockArgs) (*entity.Stock, error)
+	Stock(ctx context.Context, args StockArgs) (*veloxgen.Stock, error)
 }
 
 // Bindings registers the stock group's types and fields, calling r for each
@@ -54,25 +55,27 @@ type Resolver interface {
 // ValidateSchema can pass nil.
 func Bindings(r Resolver) graphql.SchemaOption {
 	return graphql.Options(
-		graphql.Input[stock.CreateStockInput]("CreateStockInput", graphql.ZeroForNull()),
-		graphql.Object[entity.Stock]("Stock",
-			graphql.Field("id", func(v *entity.Stock) int { return v.ID }),
-			graphql.Field("quantity", func(v *entity.Stock) int { return v.Quantity }),
-			graphql.Resolve("warehouse", func(ctx context.Context, v *entity.Stock) (*entity.Warehouse, error) { return v.Warehouse(ctx) }, graphql.Inline()),
-			graphql.Resolve("product", func(ctx context.Context, v *entity.Stock) (*entity.Product, error) { return v.Product(ctx) }, graphql.Inline()),
+		graphql.Input[veloxgen.CreateStockInput]("CreateStockInput", graphql.ZeroForNull()),
+		graphql.Object[veloxgen.Stock]("Stock",
+			graphql.Field("id", func(v *veloxgen.Stock) int64 { return v.ID }),
+			graphql.Field("quantity", func(v *veloxgen.Stock) int { return int(v.Quantity) }),
+			graphql.Resolve("warehouse", func(ctx context.Context, v *veloxgen.Stock) (*veloxgen.Warehouse, error) { return v.Warehouse(ctx) }, graphql.Inline()),
+			graphql.Resolve("product", func(ctx context.Context, v *veloxgen.Stock) (*veloxgen.Product, error) { return v.Product(ctx) }, graphql.Inline()),
 		),
 		graphql.Query(
-			graphql.Resolve("stocks", func(ctx context.Context, _ graphql.Root) ([]*entity.Stock, error) { return r.Stocks(ctx) }),
-			graphql.ResolveArgs("stock", func(ctx context.Context, _ graphql.Root, a StockArgs) (*entity.Stock, error) { return r.Stock(ctx, a) }),
+			graphql.Resolve("stocks", func(ctx context.Context, _ graphql.Root) ([]*veloxgen.Stock, error) { return r.Stocks(ctx) }),
+			graphql.ResolveArgs("stock", func(ctx context.Context, _ graphql.Root, a StockArgs) (*veloxgen.Stock, error) {
+				return r.Stock(ctx, a)
+			}),
 		),
 		graphql.Mutation(
-			graphql.ResolveArgs("createStock", func(ctx context.Context, _ graphql.Root, a CreateStockArgs) (*entity.Stock, error) {
+			graphql.ResolveArgs("createStock", func(ctx context.Context, _ graphql.Root, a CreateStockArgs) (*veloxgen.Stock, error) {
 				return r.CreateStock(ctx, a)
 			}),
-			graphql.ResolveArgs("adjustStock", func(ctx context.Context, _ graphql.Root, a AdjustStockArgs) (*entity.Stock, error) {
+			graphql.ResolveArgs("adjustStock", func(ctx context.Context, _ graphql.Root, a AdjustStockArgs) (*veloxgen.Stock, error) {
 				return r.AdjustStock(ctx, a)
 			}),
-			graphql.ResolveArgs("deleteStock", func(ctx context.Context, _ graphql.Root, a DeleteStockArgs) (int, error) {
+			graphql.ResolveArgs("deleteStock", func(ctx context.Context, _ graphql.Root, a DeleteStockArgs) (int64, error) {
 				return r.DeleteStock(ctx, a)
 			}),
 		),

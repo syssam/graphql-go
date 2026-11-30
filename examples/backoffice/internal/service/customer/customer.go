@@ -6,68 +6,60 @@ import (
 	"context"
 
 	"github.com/syssam/graphql-go/fed"
-	"github.com/syssam/velox/contrib/graphqlgo"
+	"github.com/syssam/velox"
 
+	"github.com/syssam/graphql-go/examples/backoffice/internal/store"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
-	"github.com/syssam/graphql-go/examples/backoffice/velox"
-	customerclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/customer"
-	vcustomer "github.com/syssam/graphql-go/examples/backoffice/velox/customer"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/entity"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
-type Service struct{ client *velox.Client }
+var customers = veloxgen.Customers
 
-func New(client *velox.Client) *Service { return &Service{client: client} }
+type Service struct{ db *velox.DB }
 
-// List loads what the query selects beneath it and nothing else.
-func (s *Service) List(ctx context.Context) ([]*entity.Customer, error) {
-	q, err := s.client.Customer.Query().CollectFields(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return q.All(ctx)
+func New(db *velox.DB) *Service { return &Service{db: db} }
+
+// List is every customer.
+func (s *Service) List(ctx context.Context) ([]*veloxgen.Customer, error) {
+	return store.List(ctx, s.db.Query[veloxgen.Customer]().OrderBy(customers.ID.Asc()))
 }
 
 // Get is the Customer with this id, or nil if there is none.
-func (s *Service) Get(ctx context.Context, id int) (*entity.Customer, error) {
-	v, err := s.client.Customer.Get(ctx, id)
-	return v, velox.MaskNotFound(err)
+func (s *Service) Get(ctx context.Context, id int64) (*veloxgen.Customer, error) {
+	return store.OrNil(s.db.Query[veloxgen.Customer]().Where(customers.ID.EQ(id)).One(ctx))
 }
 
-func (s *Service) Create(ctx context.Context, in customerclient.CreateCustomerInput) (*entity.Customer, error) {
+func (s *Service) Create(ctx context.Context, in veloxgen.CreateCustomerInput) (*veloxgen.Customer, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Customer.Create().SetInput(in).Save(ctx)
+	return store.Create[veloxgen.Customer](ctx, s.db, in)
 }
 
-func (s *Service) Update(ctx context.Context, id int, in customerclient.UpdateCustomerInput) (*entity.Customer, error) {
+func (s *Service) Update(ctx context.Context, id int64, in veloxgen.UpdateCustomerInput) (*veloxgen.Customer, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Customer.UpdateOneID(id).SetInput(in).Save(ctx)
+	return store.Update[veloxgen.Customer](ctx, s.db, customers.ID.EQ(id), in)
 }
 
 // Delete is refused while the customer has orders: an order is a record of
 // a sale, and deleting it to delete a customer is not this service's
 // decision.
-func (s *Service) Delete(ctx context.Context, id int) error {
+func (s *Service) Delete(ctx context.Context, id int64) error {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return err
 	}
-	return s.client.Customer.DeleteOneID(id).Exec(ctx)
+	return s.db.Delete[veloxgen.Customer]().Where(customers.ID.EQ(id)).One(ctx)
 }
 
 // Entity answers a federation router's references to customers: every one in
-// a request is one query, collected for what the router selected.
+// a request is one query.
 func (s *Service) Entity() fed.Entity {
-	return graphqlgo.Entities("Customer", graphqlgo.IntKey("id"),
-		func(ctx context.Context, ids []int) ([]*entity.Customer, error) {
-			q, err := s.client.Customer.Query().Where(vcustomer.IDField.In(ids...)).CollectFields(ctx, "Customer")
-			if err != nil {
-				return nil, err
-			}
-			return q.All(ctx)
+	return store.Entities("Customer", store.Int64Key("id"),
+		func(ctx context.Context, ids []int64) ([]*veloxgen.Customer, error) {
+			rows, err := s.db.Query[veloxgen.Customer]().Where(customers.ID.In(ids...)).Limit(len(ids)).All(ctx)
+			return store.Batch(ctx, rows, err)
 		},
-		func(c *entity.Customer) int { return c.ID })
+		func(c *veloxgen.Customer) int64 { return c.ID })
 }

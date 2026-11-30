@@ -9,7 +9,7 @@ import (
 	graphql "github.com/syssam/graphql-go"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/apperr"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/entity"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
 // Three layers, each doing what only it can:
@@ -17,13 +17,13 @@ import (
 //   - Positions (a field anyone may select, but only some may read) are the
 //     engine's: schema/*.go puts @requiresScopes on them, and policy decides
 //     once per operation, before anything resolves. That decision reaches
-//     velox too -- a withheld position is neither selected nor loaded.
+//     velox too -- a withheld edge is never resolved, so never read.
 //   - Rows (which orders and lines are yours, which stock you may count) are
-//     the database's: order.OwnOrders, order.OwnOrderItems and
-//     stock.HideLevels narrow every read in SQL -- roots, lookups, edges and
-//     eager loads alike -- and each order write carries the same condition,
-//     so a customer's page costs the same query whether the table holds
-//     their ten orders or a million of others'.
+//     the database's: service.ReadRules, the one velox filter the DB is
+//     opened with, narrows every statement in SQL -- roots, lookups, edges
+//     and federation fetches alike, and each order write too -- so a
+//     customer's page costs the same query whether the table holds their
+//     ten orders or a million of others'.
 //   - Operations (which mutations you may run) are mutationGate's, decided
 //     from the document before anything runs.
 
@@ -58,7 +58,7 @@ var policy = graphql.AuthorizerFunc(func(ctx context.Context, shape *graphql.Aut
 // maskUnlessOwn shows a signed-in customer their own address and masks
 // every other. A row it cannot judge is masked: it fails closed.
 func maskUnlessOwn(ctx context.Context, parent, v any) any {
-	if c, ok := parent.(*entity.Customer); ok && c.ID != 0 && c.ID == viewer.From(ctx).CustomerID {
+	if c, ok := parent.(*veloxgen.Customer); ok && c.ID != 0 && c.ID == viewer.From(ctx).CustomerID {
 		return v
 	}
 	return maskEmail(v)

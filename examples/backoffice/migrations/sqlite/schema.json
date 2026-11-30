@@ -1,0 +1,381 @@
+{
+  "version": 1,
+  "dialect": "sqlite",
+  "tables": [
+    {
+      "name": "categories",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "identity": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "default": "''"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "categories_name_key",
+          "columns": [
+            "name"
+          ],
+          "unique": true
+        }
+      ]
+    },
+    {
+      "name": "customers",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "identity": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "default": "''"
+        },
+        {
+          "name": "email",
+          "type": "text",
+          "default": "''"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "customers_email_key",
+          "columns": [
+            "email"
+          ],
+          "unique": true
+        }
+      ]
+    },
+    {
+      "name": "order_items",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "identity": true
+        },
+        {
+          "name": "order_id",
+          "type": "integer",
+          "default": "0"
+        },
+        {
+          "name": "product_id",
+          "type": "integer",
+          "default": "0"
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "default": "0"
+        },
+        {
+          "name": "unit_price_cents",
+          "type": "integer",
+          "default": "0"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "order_items_orderitem_order_id",
+          "columns": [
+            "order_id"
+          ]
+        },
+        {
+          "name": "order_items_orderitem_product_id",
+          "columns": [
+            "product_id"
+          ]
+        }
+      ],
+      "foreign_keys": [
+        {
+          "name": "order_items_orders_items",
+          "columns": [
+            "order_id"
+          ],
+          "ref_table": {
+            "name": "orders"
+          },
+          "ref_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "order_items_products_order_items",
+          "columns": [
+            "product_id"
+          ],
+          "ref_table": {
+            "name": "products"
+          },
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "orders",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "identity": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime(9)",
+          "default": "(strftime('%Y-%m-%d %H:%M:%f000000+00:00','now'))"
+        },
+        {
+          "name": "updated_at",
+          "type": "datetime(9)",
+          "default": "(strftime('%Y-%m-%d %H:%M:%f000000+00:00','now'))"
+        },
+        {
+          "name": "customer_id",
+          "type": "integer",
+          "default": "0"
+        },
+        {
+          "name": "warehouse_id",
+          "type": "integer",
+          "default": "0"
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "default": "'PENDING'"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "orders_order_customer_id",
+          "columns": [
+            "customer_id"
+          ]
+        },
+        {
+          "name": "orders_order_warehouse_id",
+          "columns": [
+            "warehouse_id"
+          ]
+        }
+      ],
+      "foreign_keys": [
+        {
+          "name": "orders_customers_orders",
+          "columns": [
+            "customer_id"
+          ],
+          "ref_table": {
+            "name": "customers"
+          },
+          "ref_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "orders_warehouses_orders",
+          "columns": [
+            "warehouse_id"
+          ],
+          "ref_table": {
+            "name": "warehouses"
+          },
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "products",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "identity": true
+        },
+        {
+          "name": "category_id",
+          "type": "integer",
+          "default": "0"
+        },
+        {
+          "name": "sku",
+          "type": "text",
+          "default": "''"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "default": "''"
+        },
+        {
+          "name": "price_cents",
+          "type": "integer",
+          "default": "0"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "products_product_category_id",
+          "columns": [
+            "category_id"
+          ]
+        },
+        {
+          "name": "products_sku_key",
+          "columns": [
+            "sku"
+          ],
+          "unique": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "name": "products_categories_products",
+          "columns": [
+            "category_id"
+          ],
+          "ref_table": {
+            "name": "categories"
+          },
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "stocks",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "identity": true
+        },
+        {
+          "name": "warehouse_id",
+          "type": "integer",
+          "default": "0"
+        },
+        {
+          "name": "product_id",
+          "type": "integer",
+          "default": "0"
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "default": "0"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "stocks_stock_product_id",
+          "columns": [
+            "product_id"
+          ]
+        },
+        {
+          "name": "stocks_stock_warehouse_id_product_id",
+          "columns": [
+            "warehouse_id",
+            "product_id"
+          ],
+          "unique": true
+        }
+      ],
+      "foreign_keys": [
+        {
+          "name": "stocks_products_stocks",
+          "columns": [
+            "product_id"
+          ],
+          "ref_table": {
+            "name": "products"
+          },
+          "ref_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "stocks_warehouses_stocks",
+          "columns": [
+            "warehouse_id"
+          ],
+          "ref_table": {
+            "name": "warehouses"
+          },
+          "ref_columns": [
+            "id"
+          ]
+        }
+      ],
+      "checks": [
+        {
+          "name": "stocks_quantity_non_negative",
+          "expr": "quantity \u003e= 0"
+        }
+      ]
+    },
+    {
+      "name": "warehouses",
+      "columns": [
+        {
+          "name": "id",
+          "type": "integer",
+          "identity": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "default": "''"
+        }
+      ],
+      "primary_key": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "warehouses_name_key",
+          "columns": [
+            "name"
+          ],
+          "unique": true
+        }
+      ]
+    }
+  ]
+}

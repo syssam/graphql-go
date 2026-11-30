@@ -28,13 +28,13 @@ Everything below is what makes that fork cheap.
 | Concern | Where |
 |---|---|
 | Authorization decided before execution, per field and per row; masking (per row with `RedactRow`: a customer sees their own email), null, zero, deny | `authz*.go`, `examples/storefront`, `examples/backoffice/authz.go` |
-| A withheld field costs no database query | `SelectedField.Withheld` + velox `contrib/graphqlgo` |
-| Row ownership as a SQL filter, not load-then-drop | velox read interceptors; `examples/backoffice` `order.OwnOrders`, and the same condition on its writes |
+| A withheld field costs no database query | `SelectedField.Withheld`; velox reads an edge only when its field resolves (`examples/backoffice` `TestScenarioAWithheldEdgeIsNotQueried`) |
+| Row ownership as a SQL filter, not load-then-drop | velox's `WithFilter`; `examples/backoffice` `service.ReadRules`, in every read and write on the DB |
 | Query depth, complexity and cost limits, priced per connection page | `limits.go` (`Connections: true`) |
 | Persisted and trusted documents (Meta and Shopify style) | `ext/apq`, `ext/trusted` |
 | Rate limiting by cost | `ext/throttle` |
-| Tracing and metrics, from a field to the SQL it ran | `ext/otel` (`WithResolverSpans`), velox `contrib/otelvelox`; `examples/backoffice/tracing.go` wires both and a test checks every statement lands under its resolver |
-| Federation (Apollo router), including gqlc-generated subgraphs | `fed/` (`SubgraphFS`), gqlc `federation: true`; velox `graphqlgo.Entities` answers a router's batch in one query per type |
+| Tracing and metrics, from a field to the SQL it ran | `ext/otel` (`WithResolverSpans`), `otelsql`; `examples/backoffice/tracing.go` wires both and a test checks every statement lands under its resolver |
+| Federation (Apollo router), including gqlc-generated subgraphs | `fed/` (`SubgraphFS`), gqlc `federation: true`; `examples/backoffice`'s `store.Entities` answers a router's batch in one query per type |
 | Graceful drain of HTTP, SSE and WebSocket | `transport/drain` |
 | Introspection off in production | `DisableIntrospection()` |
 | N+1 prevention without DataLoaders for edges | velox field collection, now engine-neutral |

@@ -8,8 +8,13 @@
 // types, one group per entity, so no second model type exists and a resolver
 // returns what the ORM returns:
 //
-//	schema/*.go --velox (generate.go)--> velox/ (ORM) + velox/schema/*.graphql
-//	velox/schema/*.graphql + sdl/*.graphql --gqlc (gqlc.yaml)--> graph/
+//	schema/*.go --velox-gen--> veloxgen/ (ORM, and one velox_<entity>.graphql each)
+//	veloxgen/*.graphql + sdl/*.graphql --gqlc (gqlc.yaml)--> graph/
+//
+// The tables are versioned migrations, migrations/<dialect>/, written by
+// velox-gen migrate diff from the same schema and applied at start-up. go
+// generate fails while schema/ holds a change no migration writes, so CI's
+// stale-output check covers them too (store.go has the command).
 //
 // The layers are those of a gRPC server, one package per entity in each:
 //
@@ -21,7 +26,7 @@
 // An edit to one entity recompiles that entity's packages. GUIDE.md walks
 // through adding one.
 //
-// fx builds the database client, the services -- which may depend on one
+// fx builds the database, the services -- which may depend on one
 // another -- and the server, and runs start hooks in dependency order and stop
 // hooks in reverse: the database is migrated before the server listens, and
 // the server has drained and shut down before the database closes.
@@ -32,8 +37,10 @@
 // when the process starts, and an entity left out does not compile.
 package backoffice
 
-//go:generate go run generate.go
+//go:generate go tool velox-gen -out veloxgen -plugin velox-graphql:engine=graphql-go,sdlfiles=entity,requirededges=nonnull ./schema
 //go:generate go tool gqlc -config gqlc.yaml
+//go:generate go tool velox-gen migrate diff -check -replay=false -dir migrations/sqlite -dialect sqlite ./schema
+//go:generate go tool velox-gen migrate diff -check -replay=false -dir migrations/postgres -dialect postgres ./schema
 
 import (
 	"go.uber.org/fx"
@@ -60,8 +67,9 @@ type Config struct {
 // Module is the application, minus its Config: the services, the GraphQL
 // layer in front of them, and the server.
 var Module = fx.Module("backoffice", service.Module,
+	fx.Supply(DBOptions(nil)),
 	fx.Provide(
-		NewClient,
+		NewDB,
 		NewSchema,
 		NewExecutor,
 		drain.New,

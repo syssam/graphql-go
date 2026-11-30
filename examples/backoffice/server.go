@@ -20,13 +20,13 @@ import (
 	"github.com/syssam/graphql-go/transport/gqlecho"
 	"github.com/syssam/graphql-go/transport/gqlsse"
 	"github.com/syssam/graphql-go/transport/gqlws"
-	"github.com/syssam/velox/contrib/graphqlgo"
+	"github.com/syssam/velox/contrib/graphql/veloxgql/graphqlgo"
 )
 
-// scalars binds Time, the one custom scalar gqlc does not: a models entry
-// chooses time.Time, not its wire format. velox's Cursor encodes itself, and
-// gqlc binds it.
-var scalars = graphql.Time("Time")
+// scalars binds the scalars velox.graphql declares -- Time, UUID, Bytes,
+// Uint64 -- in velox's wire format: a models entry chooses a Go type, not
+// its encoding. velox's Cursor encodes itself, and gqlc binds it.
+var scalars = graphqlgo.Scalars()
 
 // NewSchema builds the GraphQL layer from the services and nothing else.
 // graph.Wire, which gqlc writes from gqlc.yaml's scaffold list, constructs
@@ -46,7 +46,6 @@ func NewExecutor(s *graphql.Schema, tr Tracing) *graphql.Executor {
 func executorOptions() []graphql.ExecutorOption {
 	return []graphql.ExecutorOption{
 		graphql.WithErrorPresenter(presentError),
-		graphqlgo.Collect(), // velox reads each query's selection
 		graphql.WithAuthorizer(policy),
 		graphql.WithOperationInterceptor(mutationGate),
 		// A public API is one bad query from a table scan. Each limit is
@@ -58,14 +57,15 @@ func executorOptions() []graphql.ExecutorOption {
 			// each, their stock -- is about 51,000; a thousand orders of every
 			// customer with their items is millions.
 			Max: 100_000,
-			// A list with no first/last is assumed this long; velox pages
-			// never exceed gqlrelay.MaxPaginationLimit (1000) either way.
+			// A list with no first/last is assumed this long. velox caps a
+			// page at 100 rows (veloxgql's MaxPage) and a list edge at 1000
+			// (MaxList) whatever is asked.
 			DefaultListSize: 50,
-			// Every velox to-many edge is a Relay connection. Priced by the
-			// page it asks for, products(first: 1) costs one row, not
-			// DefaultListSize for its edges list: without this, fourteen
-			// levels of first: 1 cost 260204, and legitimate pages are
-			// refused or the budget is raised until it protects nothing.
+			// products and orders are Relay connections. Priced by the page
+			// it asks for, products(first: 1) costs one row, not
+			// DefaultListSize for its edges list: without this, deep
+			// first: 1 pages cost hundreds of thousands, and legitimate pages
+			// are refused or the budget is raised until it protects nothing.
 			Connections: true,
 		}),
 		graphql.WithOperationTimeout(10 * time.Second),

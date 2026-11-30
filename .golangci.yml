@@ -109,7 +109,6 @@ linters:
     # because their output can be fixed only upstream.
     generated: disable
     paths:
-      - ^examples/backoffice/velox/                                   # velox
       - ^benchmarks/graph/(generated|models|schema\.resolvers)\.go$   # gqlgen
       - ^compare/gqlgen/gen/exec/                                     # gqlgen
     rules:
@@ -165,6 +164,13 @@ linters:
       - path: \.resolvers\.go$
         text: "package-comments:"
         linters: [revive]
+      # velox-gen writes a one-case switch over an entity's columns or edges
+      # wherever the entity has one of them, and its output can be fixed only
+      # upstream. The rest of examples/backoffice/veloxgen passes the policy,
+      # so this one check is excluded there, not the directory.
+      - path: ^examples/backoffice/veloxgen/
+        text: "singleCaseSwitch:"
+        linters: [gocritic]
 
 formatters:
   enable:

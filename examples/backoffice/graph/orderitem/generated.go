@@ -7,22 +7,24 @@ import (
 	"context"
 
 	"github.com/syssam/graphql-go"
-	entity "github.com/syssam/graphql-go/examples/backoffice/velox/entity"
+	veloxgen "github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
 type OrderItemArgs struct {
-	ID int `graphql:"id"`
+	ID int64 `graphql:"id"`
 }
 
 // Resolver has a method for each field no Go value answers by itself: every
 // root field, and each field not bound to a struct field or method.
 type Resolver interface {
 	// OrderItems resolves Query.orderItems.
-	OrderItems(ctx context.Context) ([]*entity.OrderItem, error)
+	//
+	// The OrderItem nodes, as the application's resolver returns them.
+	OrderItems(ctx context.Context) ([]*veloxgen.OrderItem, error)
 	// OrderItem resolves Query.orderItem.
 	//
 	// The OrderItem with this id, or null if there is none.
-	OrderItem(ctx context.Context, args OrderItemArgs) (*entity.OrderItem, error)
+	OrderItem(ctx context.Context, args OrderItemArgs) (*veloxgen.OrderItem, error)
 }
 
 // Bindings registers the orderitem group's types and fields, calling r for each
@@ -30,16 +32,16 @@ type Resolver interface {
 // ValidateSchema can pass nil.
 func Bindings(r Resolver) graphql.SchemaOption {
 	return graphql.Options(
-		graphql.Object[entity.OrderItem]("OrderItem",
-			graphql.Field("id", func(v *entity.OrderItem) int { return v.ID }),
-			graphql.Field("quantity", func(v *entity.OrderItem) int { return v.Quantity }),
-			graphql.Field("unitPriceCents", func(v *entity.OrderItem) int { return v.UnitPriceCents }),
-			graphql.Resolve("order", func(ctx context.Context, v *entity.OrderItem) (*entity.Order, error) { return v.Order(ctx) }, graphql.Inline()),
-			graphql.Resolve("product", func(ctx context.Context, v *entity.OrderItem) (*entity.Product, error) { return v.Product(ctx) }, graphql.Inline()),
+		graphql.Object[veloxgen.OrderItem]("OrderItem",
+			graphql.Field("id", func(v *veloxgen.OrderItem) int64 { return v.ID }),
+			graphql.Field("quantity", func(v *veloxgen.OrderItem) int { return int(v.Quantity) }),
+			graphql.Field("unitPriceCents", func(v *veloxgen.OrderItem) int { return int(v.UnitPriceCents) }),
+			graphql.Resolve("order", func(ctx context.Context, v *veloxgen.OrderItem) (*veloxgen.Order, error) { return v.Order(ctx) }, graphql.Inline()),
+			graphql.Resolve("product", func(ctx context.Context, v *veloxgen.OrderItem) (*veloxgen.Product, error) { return v.Product(ctx) }, graphql.Inline()),
 		),
 		graphql.Query(
-			graphql.Resolve("orderItems", func(ctx context.Context, _ graphql.Root) ([]*entity.OrderItem, error) { return r.OrderItems(ctx) }),
-			graphql.ResolveArgs("orderItem", func(ctx context.Context, _ graphql.Root, a OrderItemArgs) (*entity.OrderItem, error) {
+			graphql.Resolve("orderItems", func(ctx context.Context, _ graphql.Root) ([]*veloxgen.OrderItem, error) { return r.OrderItems(ctx) }),
+			graphql.ResolveArgs("orderItem", func(ctx context.Context, _ graphql.Root, a OrderItemArgs) (*veloxgen.OrderItem, error) {
 				return r.OrderItem(ctx, a)
 			}),
 		),

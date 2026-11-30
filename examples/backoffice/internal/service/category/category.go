@@ -5,50 +5,49 @@ package category
 import (
 	"context"
 
+	"github.com/syssam/velox"
+
+	"github.com/syssam/graphql-go/examples/backoffice/internal/store"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
-	"github.com/syssam/graphql-go/examples/backoffice/velox"
-	categoryclient "github.com/syssam/graphql-go/examples/backoffice/velox/client/category"
-	"github.com/syssam/graphql-go/examples/backoffice/velox/entity"
+	"github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
-type Service struct{ client *velox.Client }
+var categories = veloxgen.Categories
 
-func New(client *velox.Client) *Service { return &Service{client: client} }
+type Service struct{ db *velox.DB }
 
-// List loads what the query selects beneath it and nothing else.
-func (s *Service) List(ctx context.Context) ([]*entity.Category, error) {
-	q, err := s.client.Category.Query().CollectFields(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return q.All(ctx)
+func New(db *velox.DB) *Service { return &Service{db: db} }
+
+// List is every category. What the query selects beneath them -- each
+// one's products -- velox reads for the whole list in one statement.
+func (s *Service) List(ctx context.Context) ([]*veloxgen.Category, error) {
+	return store.List(ctx, s.db.Query[veloxgen.Category]().OrderBy(categories.ID.Asc()))
 }
 
 // Get is the Category with this id, or nil if there is none.
-func (s *Service) Get(ctx context.Context, id int) (*entity.Category, error) {
-	v, err := s.client.Category.Get(ctx, id)
-	return v, velox.MaskNotFound(err)
+func (s *Service) Get(ctx context.Context, id int64) (*veloxgen.Category, error) {
+	return store.OrNil(s.db.Query[veloxgen.Category]().Where(categories.ID.EQ(id)).One(ctx))
 }
 
-func (s *Service) Create(ctx context.Context, in categoryclient.CreateCategoryInput) (*entity.Category, error) {
+func (s *Service) Create(ctx context.Context, in veloxgen.CreateCategoryInput) (*veloxgen.Category, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Category.Create().SetInput(in).Save(ctx)
+	return store.Create[veloxgen.Category](ctx, s.db, in)
 }
 
-func (s *Service) Update(ctx context.Context, id int, in categoryclient.UpdateCategoryInput) (*entity.Category, error) {
+func (s *Service) Update(ctx context.Context, id int64, in veloxgen.UpdateCategoryInput) (*veloxgen.Category, error) {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return nil, err
 	}
-	return s.client.Category.UpdateOneID(id).SetInput(in).Save(ctx)
+	return store.Update[veloxgen.Category](ctx, s.db, categories.ID.EQ(id), in)
 }
 
 // Delete is refused by the foreign key while products are in the category;
 // the error presenter reports it as FAILED_PRECONDITION.
-func (s *Service) Delete(ctx context.Context, id int) error {
+func (s *Service) Delete(ctx context.Context, id int64) error {
 	if err := viewer.RequireStaff(ctx); err != nil {
 		return err
 	}
-	return s.client.Category.DeleteOneID(id).Exec(ctx)
+	return s.db.Delete[veloxgen.Category]().Where(categories.ID.EQ(id)).One(ctx)
 }
