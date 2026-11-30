@@ -58,7 +58,8 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 func (s *Service) Entity() fed.Entity {
 	return store.Entities("Customer", store.Int64Key("id"),
 		func(ctx context.Context, ids []int64) ([]*veloxgen.Customer, error) {
-			rows, err := s.db.Query[veloxgen.Customer]().Where(customers.ID.In(ids...)).Limit(len(ids)).All(ctx)
+			q := s.db.Query[veloxgen.Customer]().Where(customers.ID.In(ids...)).Limit(len(ids))
+			rows, err := (*veloxgen.Customer)(nil).NarrowIn(ctx, q).All(ctx)
 			return store.Batch(ctx, rows, err)
 		},
 		func(c *veloxgen.Customer) int64 { return c.ID })

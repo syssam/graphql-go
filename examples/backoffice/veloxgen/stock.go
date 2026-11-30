@@ -120,8 +120,7 @@ func stockDescriptor() velox.Descriptor[Stock] {
 		},
 		SourcePtr: func(x *Stock) *velox.Source { return &x.source },
 		Check: func(col int, v any) error {
-			switch col {
-			case stockColQuantity:
+			if col == stockColQuantity {
 				x := v.(int64)
 				if x < 0 {
 					return errors.New("is negative")

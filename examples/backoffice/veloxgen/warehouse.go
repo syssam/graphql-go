@@ -103,8 +103,7 @@ func warehouseDescriptor() velox.Descriptor[Warehouse] {
 		},
 		SourcePtr: func(x *Warehouse) *velox.Source { return &x.source },
 		Check: func(col int, v any) error {
-			switch col {
-			case warehouseColName:
+			if col == warehouseColName {
 				x := v.(string)
 				if x == "" {
 					return errors.New("must not be empty")

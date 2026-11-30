@@ -164,8 +164,7 @@ func orderDescriptor() velox.Descriptor[Order] {
 		},
 		SourcePtr: func(x *Order) *velox.Source { return &x.source },
 		Check: func(col int, v any) error {
-			switch col {
-			case orderColStatus:
+			if col == orderColStatus {
 				x := v.(OrderStatus)
 				if !x.IsValid() {
 					return errors.New("is not one of PENDING, PAID, SHIPPED, CANCELLED")

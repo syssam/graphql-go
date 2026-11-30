@@ -65,10 +65,12 @@ func TestScenarioRouterBatchIsOneQueryPerType(t *testing.T) {
 	if len(products) != 1 || len(stmtsOn(stmts, "categories")) != 1 || len(stmts) != 2 {
 		t.Fatalf("thirteen representations took %d queries, want 2 (products, categories):\n%s", len(stmts), strings.Join(stmts, "\n"))
 	}
-	// Every column of a product is read, price included, though the router
-	// asked for none of them: velox narrows the pages and edges it reads
-	// itself to their selection, and has no way to narrow an application's
-	// own query, which this loader is.
+	// The router asked for sku and the category: the loader's query is
+	// narrowed to them (NarrowIn, as _entities returns a union), so the price
+	// is not read.
+	if strings.Contains(products[0], "price_cents") {
+		t.Errorf("the router selected no price, yet it was read: %s", products[0])
+	}
 }
 
 // One call can carry several types; each is one query.

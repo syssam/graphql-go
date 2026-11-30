@@ -86,16 +86,14 @@ func categoryDescriptor() velox.Descriptor[Category] {
 			return nil
 		},
 		EdgeFieldPtr: func(x *Category, i int) any {
-			switch i {
-			case categoryEdgeProducts:
+			if i == categoryEdgeProducts {
 				return &x.Edges.Products
 			}
 			return nil
 		},
 		SourcePtr: func(x *Category) *velox.Source { return &x.source },
 		Check: func(col int, v any) error {
-			switch col {
-			case categoryColName:
+			if col == categoryColName {
 				x := v.(string)
 				if x == "" {
 					return errors.New("must not be empty")

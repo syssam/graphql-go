@@ -11,7 +11,7 @@ import (
 	"github.com/syssam/velox/untyped"
 )
 
-const _ = veloxgql.GeneratedCodeIsVersion31
+const _ = veloxgql.GeneratedCodeIsVersion32
 
 // Products is the edge products: a connection to the Product nodes it leads to.
 // Its queries batch with the same edge of every row on c's page.
@@ -93,6 +93,24 @@ func (*Category) PaginateQuery(
 		}
 	}
 	return newCategoryConnection(ctx, gqlgraph.Query(untyped.FromQuery(q)), after, first, before, last, o.where)
+}
+
+// Narrow is q reading only the columns that the field being resolved selects of
+// Category: the key and the foreign keys, and the column of each selected
+// field. It is for a query the application writes itself, in a field that
+// returns Category or its connection. A selection that holds a field of the
+// application's own, and a query outside a field, read every column. A resolver
+// or a directive that reads a column the client did not select must not be
+// narrowed: it sees the zero value.
+func (*Category) Narrow(ctx context.Context, q velox.Query[Category]) velox.Query[Category] {
+	return gqlgraph.Narrow(ctx, q, &categoryType)
+}
+
+// NarrowIn is Narrow for a field that returns an interface or a union that
+// Category belongs to, such as a federation subgraph's _entities: it reads the
+// fields that the fragments on Category select.
+func (*Category) NarrowIn(ctx context.Context, q velox.Query[Category]) velox.Query[Category] {
+	return gqlgraph.NarrowIn(ctx, q, &categoryType)
 }
 
 // newCategoryConnection is PaginateQuery of the nodes from leads to: a query's,

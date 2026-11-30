@@ -410,9 +410,12 @@ service that owns each type answers it -- `product.Service.Entity`,
 -- and `service.Services.Entities` lists them. A router's batch of
 references is one query per type, and the edges it selects one more each;
 an order fetched through the router passes the same ownership rule as one
-fetched by a client (`federation_scenarios_test.go`). Unlike a page, the
-fetch reads every column of its type: velox narrows only the queries it
-makes itself.
+fetched by a client (`federation_scenarios_test.go`). The loader's query is
+the service's own, so velox narrows it only when asked:
+`(*veloxgen.Product)(nil).NarrowIn(ctx, q)` reads the key, the foreign keys
+and the columns the router's fragment on Product selects -- `NarrowIn`, not
+`Narrow`, because `_entities` returns a union. Use neither where a resolver
+or directive reads a column the client did not select: it would see zero.
 
 ## 6. Call it
 

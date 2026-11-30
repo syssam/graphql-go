@@ -9,8 +9,8 @@ require (
 	github.com/labstack/echo/v5 v5.4.0
 	github.com/lib/pq v1.12.3
 	github.com/syssam/graphql-go v0.0.0-20261029022150-3e0050be7462
-	github.com/syssam/velox v1.0.0-rc.1.0.20261130135501-6a3f4a0144c4
-	github.com/syssam/velox/contrib/graphql v1.0.0-rc.1.0.20261130135501-6a3f4a0144c4
+	github.com/syssam/velox v1.0.0-rc.1.0.20261130172157-a6bdd69a552d
+	github.com/syssam/velox/contrib/graphql v1.0.0-rc.1.0.20261130172157-a6bdd69a552d
 	github.com/vektah/gqlparser/v2 v2.5.59
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0

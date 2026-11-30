@@ -94,8 +94,7 @@ func customerDescriptor() velox.Descriptor[Customer] {
 			return nil
 		},
 		EdgeFieldPtr: func(x *Customer, i int) any {
-			switch i {
-			case customerEdgeOrders:
+			if i == customerEdgeOrders {
 				return &x.Edges.Orders
 			}
 			return nil
