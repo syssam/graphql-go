@@ -38,6 +38,17 @@ const (
 
 type connKey struct{}
 
+// upgradeConn is the upgrader's connection as an UpgradeConn. The upgrader's
+// own type satisfied the interface until contrib/websocket v1.3 widened
+// Locals' key to any, and then ConnFrom's assertion failed and returned nil
+// with nothing failing to compile; the assignment below makes such a change
+// a build error instead.
+type upgradeConn struct{ *websocket.Conn }
+
+var _ UpgradeConn = upgradeConn{}
+
+func (c upgradeConn) Locals(key string, value ...any) any { return c.Conn.Locals(key, value...) }
+
 // UpgradeConn is what a ConnectFunc can read of the request that opened the
 // connection: its headers, cookies, query arguments, route parameters and
 // locals, copied out before fasthttp recycled the request, plus the client
@@ -215,7 +226,7 @@ func WS(exec *graphql.Executor, opts ...Option) fiber.Handler {
 			MaxConnectionIdle:     cfg.maxIdle,
 			ResolvePersisted:      cfg.resolvePersisted(),
 			DecorateContext: func(ctx context.Context) context.Context {
-				return context.WithValue(ctx, connKey{}, conn)
+				return context.WithValue(ctx, connKey{}, UpgradeConn(upgradeConn{conn}))
 			},
 			// A nil under the same key hides the value above: ConnFrom then
 			// finds no UpgradeConn in an operation's context.
