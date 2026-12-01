@@ -11,7 +11,7 @@ import (
 	"github.com/syssam/velox/untyped"
 )
 
-const _ = veloxgql.GeneratedCodeIsVersion32
+const _ = veloxgql.GeneratedCodeIsVersion33
 
 // Warehouse is the edge warehouse: the Warehouse it leads to, or nil. It is
 // read in one query with the same edge of every row on s's page.
@@ -89,19 +89,13 @@ func (*Stock) PaginateQuery(
 // Narrow is q reading only the columns that the field being resolved selects of
 // Stock: the key and the foreign keys, and the column of each selected field.
 // It is for a query the application writes itself, in a field that returns
-// Stock or its connection. A selection that holds a field of the application's
-// own, and a query outside a field, read every column. A resolver or a
-// directive that reads a column the client did not select must not be narrowed:
-// it sees the zero value.
+// Stock, its connection, or an interface or a union that it belongs to, as a
+// federation subgraph's _entities does. A selection that holds a field of the
+// application's own, and a query outside a field, read every column. A resolver
+// or a directive that reads a column the client did not select must not be
+// narrowed: it sees the zero value.
 func (*Stock) Narrow(ctx context.Context, q velox.Query[Stock]) velox.Query[Stock] {
 	return gqlgraph.Narrow(ctx, q, &stockType)
-}
-
-// NarrowIn is Narrow for a field that returns an interface or a union that
-// Stock belongs to, such as a federation subgraph's _entities: it reads the
-// fields that the fragments on Stock select.
-func (*Stock) NarrowIn(ctx context.Context, q velox.Query[Stock]) velox.Query[Stock] {
-	return gqlgraph.NarrowIn(ctx, q, &stockType)
 }
 
 // newStockConnection is PaginateQuery of the nodes from leads to: a query's, or

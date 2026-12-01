@@ -77,7 +77,7 @@ func (s *Service) Entity() fed.Entity {
 	return store.Entities("Product", store.Int64Key("id"),
 		func(ctx context.Context, ids []int64) ([]*veloxgen.Product, error) {
 			q := s.db.Query[veloxgen.Product]().Where(products.ID.In(ids...)).Limit(len(ids))
-			rows, err := (*veloxgen.Product)(nil).NarrowIn(ctx, q).All(ctx)
+			rows, err := (*veloxgen.Product)(nil).Narrow(ctx, q).All(ctx)
 			return store.Batch(ctx, rows, err)
 		},
 		func(p *veloxgen.Product) int64 { return p.ID })

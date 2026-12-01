@@ -12,7 +12,7 @@ import (
 	"github.com/syssam/velox/untyped"
 )
 
-const _ = veloxgql.GeneratedCodeIsVersion32
+const _ = veloxgql.GeneratedCodeIsVersion33
 
 // MarshalGQL writes e as its value of the GraphQL enum OrderStatus.
 func (e OrderStatus) MarshalGQL(w io.Writer) {
@@ -145,19 +145,13 @@ func (*Order) PaginateQuery(
 // Narrow is q reading only the columns that the field being resolved selects of
 // Order: the key and the foreign keys, and the column of each selected field.
 // It is for a query the application writes itself, in a field that returns
-// Order or its connection. A selection that holds a field of the application's
-// own, and a query outside a field, read every column. A resolver or a
-// directive that reads a column the client did not select must not be narrowed:
-// it sees the zero value.
+// Order, its connection, or an interface or a union that it belongs to, as a
+// federation subgraph's _entities does. A selection that holds a field of the
+// application's own, and a query outside a field, read every column. A resolver
+// or a directive that reads a column the client did not select must not be
+// narrowed: it sees the zero value.
 func (*Order) Narrow(ctx context.Context, q velox.Query[Order]) velox.Query[Order] {
 	return gqlgraph.Narrow(ctx, q, &orderType)
-}
-
-// NarrowIn is Narrow for a field that returns an interface or a union that
-// Order belongs to, such as a federation subgraph's _entities: it reads the
-// fields that the fragments on Order select.
-func (*Order) NarrowIn(ctx context.Context, q velox.Query[Order]) velox.Query[Order] {
-	return gqlgraph.NarrowIn(ctx, q, &orderType)
 }
 
 // newOrderConnection is PaginateQuery of the nodes from leads to: a query's, or

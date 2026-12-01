@@ -66,8 +66,8 @@ func TestScenarioRouterBatchIsOneQueryPerType(t *testing.T) {
 		t.Fatalf("thirteen representations took %d queries, want 2 (products, categories):\n%s", len(stmts), strings.Join(stmts, "\n"))
 	}
 	// The router asked for sku and the category: the loader's query is
-	// narrowed to them (NarrowIn, as _entities returns a union), so the price
-	// is not read.
+	// narrowed to them (Narrow, through the fragment on Product), so the
+	// price is not read.
 	if strings.Contains(products[0], "price_cents") {
 		t.Errorf("the router selected no price, yet it was read: %s", products[0])
 	}
