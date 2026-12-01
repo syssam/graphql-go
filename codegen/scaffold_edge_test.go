@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -259,6 +260,9 @@ func TestScaffoldReplacesTheAuthorsFileWhole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Windows reads a file's identity by path when SameFile first asks, so
+	// asked only after the rename both sides would be the new file.
+	_ = os.SameFile(before, before)
 	writeFiles(t, dir, map[string]string{"schema/user.graphql": strings.Replace(scaffoldUserSDL, "name: String!", "name: String! friends: [User!]!", 1)})
 	if err := generate(); err != nil {
 		t.Fatal(err)
@@ -273,7 +277,8 @@ func TestScaffoldReplacesTheAuthorsFileWhole(t *testing.T) {
 	if os.SameFile(before, after) {
 		t.Error("user.resolvers.go was rewritten in place")
 	}
-	if after.Mode().Perm() != 0o640 {
+	// Chmod on Windows sets only the read-only bit, so no 0640 exists there.
+	if runtime.GOOS != "windows" && after.Mode().Perm() != 0o640 {
 		t.Errorf("mode = %v, want the author's 0640", after.Mode().Perm())
 	}
 	if entries, _ := os.ReadDir(filepath.Join(dir, "impl")); len(entries) != 2 {
