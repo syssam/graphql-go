@@ -616,7 +616,9 @@ func andCapped(acc, next Requirement) (Requirement, bool) {
 // deduplicated first: `type Dog implements Pet` plus `extend type Dog
 // implements Pet` gives Interfaces [Pet, Pet], and ANDing Pet's requirement
 // with itself would square its own group count rather than counting it
-// once. Combining stops at the first product that would exceed the cap,
+// once. gqlparser refuses that SDL since v2.5.64; the dedup stays, as it
+// costs a map per type at build and an older or patched parser would square
+// the count again. Combining stops at the first product that would exceed the cap,
 // reporting one error for coord rather than repeating the same explosion
 // for every remaining interface; capped reports whether that happened.
 func (b *schemaBuilder) combineWithInterfaces(coord string, acc Requirement, interfaces []string, lookup func(*ast.Definition) ast.DirectiveList) (req Requirement, capped bool) {

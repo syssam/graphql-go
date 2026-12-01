@@ -648,6 +648,11 @@ func TestEquivalence(t *testing.T) {
 	// the last, so "text/plain" beside "application/json" was forgeable on
 	// three handlers and a JSON request on the other three, whichever order it
 	// came in. A repeated header has no value, on any of them.
+	//
+	// Since v1.80 fasthttp refuses two different Content-Types itself, with a
+	// 400 of its own, before the Fiber handlers run: a refusal still, from
+	// the server rather than the handler, which cannot change it. Two equal
+	// ones reach the handler, which refuses them as the others do.
 	t.Run("a repeated Content-Type", func(t *testing.T) {
 		servers := newEquivServers(t, nil, nil, nil)
 		send := func(t *testing.T, base string, preflight bool, types ...string) (int, string) {
@@ -686,6 +691,12 @@ func TestEquivalence(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				for _, name := range transportNames {
 					status, body := send(t, servers[name], tc.preflight, tc.types...)
+					if strings.HasPrefix(name, "gqlfiber") && tc.types[0] != tc.types[1] {
+						if status != http.StatusBadRequest {
+							t.Errorf("%s: %d %s, want fasthttp's 400", name, status, body)
+						}
+						continue
+					}
 					if status != tc.status || body != tc.body {
 						t.Errorf("%s: %d %s, want %d %s", name, status, body, tc.status, tc.body)
 					}

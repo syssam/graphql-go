@@ -605,9 +605,9 @@ func TestFieldsCanMergeAgreesWithGqlparserOnShapesByHand(t *testing.T) {
 	}{
 		{"a leaf pair behind a composite", `{ being { ... on Dog { x: box { a } } ... on Cat { x: a } ... on Human { x: a } } }`, false},
 		{"the same, in fragments", `{ being { ...D ...C ...H } } fragment D on Dog { x: box { a } } fragment C on Cat { x: a } fragment H on Human { x: a }`, false},
-		{"a composite and one leaf type", `{ being { ...D ...C ...C2 } } fragment D on Dog { x: box { a } } fragment C on Cat { x: a } fragment C2 on Cat { x: a }`, true},
+		{"a composite and one leaf type", `{ being { ...D ...C ...C2 } } fragment D on Dog { x: box { a } } fragment C on Cat { x: a } fragment C2 on Cat { x: a }`, false},
 		{"wrapping apart in fragments", `{ being { ...D ...C } } fragment D on Dog { x: g } fragment C on Cat { x: g }`, false},
-		{"a list's own nullability apart", `{ being { ...D ...C } } fragment D on Dog { x: d } fragment C on Cat { x: d }`, true},
+		{"a list's own nullability apart", `{ being { ...D ...C } } fragment D on Dog { x: d } fragment C on Cat { x: d }`, false},
 		{"arguments apart in fragments", `{ dog { ...A ...B } } fragment A on Dog { name(x: 1) } fragment B on Dog { name(x: 2) }`, false},
 		{"arguments on different object types", `{ pet { ...A ...B } } fragment A on Dog { name(x: 1) } fragment B on Cat { name(x: 2) }`, true},
 		{"an abstract field between two object types", `{ pet { ...A ...B ...P } } fragment A on Dog { name(x: 1) } fragment B on Cat { name(x: 2) } fragment P on Pet { name(x: 1) }`, false},

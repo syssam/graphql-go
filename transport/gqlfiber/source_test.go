@@ -88,7 +88,9 @@ func TestSourceBodyTooLarge(t *testing.T) {
 }
 
 // fasthttp keeps one Content-Type, the last, so the parsed header cannot say
-// that two arrived; Repeated reads the request as sent.
+// that two arrived; Repeated reads the request as sent. Two different ones
+// fasthttp refuses itself since v1.80, so the case that reaches a handler is
+// the same type twice.
 func TestSourceReportsARepeatedHeader(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -96,7 +98,7 @@ func TestSourceReportsARepeatedHeader(t *testing.T) {
 		want   bool
 	}{
 		{"sent once", map[string][]string{"Content-Type": {"application/json"}}, false},
-		{"sent twice", map[string][]string{"Content-Type": {"text/plain", "application/json"}}, true},
+		{"sent twice", map[string][]string{"Content-Type": {"application/json", "application/json"}}, true},
 		{"another header sent twice", map[string][]string{"Content-Type": {"application/json"}, "Accept": {"a/b", "c/d"}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

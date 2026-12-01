@@ -104,6 +104,10 @@ rule changed no handler's answer and no test noticed. **A `Content-Type` sent tw
 and never JSON**: net/http reads the first and fasthttp keeps the last, so `text/plain` beside
 `application/json` ran a mutation on three handlers and was refused by the other three.
 `Source.Repeated` asks the request as it arrived; on Fiber that is a scan of the raw headers.
+Since fasthttp v1.80 two *different* Content-Types never reach a Fiber handler: fasthttp answers
+400 itself while parsing, which the handler cannot change, so that row of `TestEquivalence` accepts
+fasthttp's 400 for the two `gqlfiber` handlers. The same type twice still reaches them and is
+refused like everywhere else, which is what keeps `Repeated` tested.
 
 **The APQ path nothing drove was a miss over GET.** Every APQ test registered the query first,
 so `writeGraphQLError` -- the only caller of which is the persisted-query miss on the GET

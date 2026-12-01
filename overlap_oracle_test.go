@@ -212,49 +212,37 @@ func (m *flatMergeCheck) checkShape(fields []*ast.Field, path []string) {
 }
 
 // shapeConflict finds two fields whose types doTypesConflict would refuse:
-// wrapped differently in lists or non-null, or two different leaf types.
-// A composite type conflicts with nothing at its own level, so the relation
-// is not transitive, and comparing each field with the first would miss a
-// leaf pair a composite field sits between.
+// wrapped differently in lists or non-null, or a leaf type beside any other
+// named type. It compares every pair, as doTypesConflict is asked of pairs.
 func (m *flatMergeCheck) shapeConflict(g []*ast.Field) (a, b *ast.Field, ok bool) {
-	var first *ast.Field
-	var leaf *ast.Field
-	for _, f := range g {
-		if f.Definition == nil {
-			continue
-		}
-		if first == nil {
-			first = f
-		} else if flatWrapping(first.Definition.Type) != flatWrapping(f.Definition.Type) {
-			return first, f, true
-		}
-		if t := m.schema.Types[f.Definition.Type.Name()]; t != nil && (t.Kind == ast.Scalar || t.Kind == ast.Enum) {
-			if leaf == nil {
-				leaf = f
-			} else if leaf.Definition.Type.Name() != f.Definition.Type.Name() {
-				return leaf, f, true
+	leaf := func(f *ast.Field) bool {
+		t := m.schema.Types[f.Definition.Type.Name()]
+		return t != nil && (t.Kind == ast.Scalar || t.Kind == ast.Enum)
+	}
+	for i, x := range g {
+		for _, y := range g[i+1:] {
+			if x.Definition == nil || y.Definition == nil {
+				continue
+			}
+			if flatWrapApart(x.Definition.Type, y.Definition.Type) ||
+				(leaf(x) || leaf(y)) && x.Definition.Type.Name() != y.Definition.Type.Name() {
+				return x, y, true
 			}
 		}
 	}
 	return nil, nil, false
 }
 
-// wrapping is t's list and non-null structure without the named type.
-func flatWrapping(t *ast.Type) string {
-	var b strings.Builder
-	for ; t != nil; t = t.Elem {
-		if t.Elem != nil {
-			b.WriteByte('[')
-		}
-		// Only the named type's own nullability: gqlparser's doTypesConflict
-		// steps into a list without comparing the list's, and this rule has
-		// to agree with it on what is valid, or the same selection would be
-		// valid or not depending on how large the document around it is.
-		if t.NonNull && t.Elem == nil {
-			b.WriteByte('!')
+// flatWrapApart reports whether a and b are wrapped differently: a level
+// non-null in one and not the other, or a list in one where the other has
+// none. It walks both, as doTypesConflict does.
+func flatWrapApart(a, b *ast.Type) bool {
+	for ; a != nil && b != nil; a, b = a.Elem, b.Elem {
+		if a.NonNull != b.NonNull || (a.Elem == nil) != (b.Elem == nil) {
+			return true
 		}
 	}
-	return b.String()
+	return false
 }
 
 // checkCommon is SameForCommonParents over every group in fields. Two fields

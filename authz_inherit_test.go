@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/vektah/gqlparser/v2"
+	"github.com/vektah/gqlparser/v2/ast"
 )
 
 func TestRequirementAnd(t *testing.T) {
@@ -404,29 +407,32 @@ type Query { big: Big! }
 	}
 }
 
-// `type Dog implements Pet` plus `extend type Dog implements Pet` gives
-// obj.def.Interfaces = [Pet, Pet]; ANDing Pet's requirement with itself
-// squares its own group count and can trip the cap on a schema that would
-// otherwise be well within it.
+// `type Dog implements Pet` plus `extend type Dog implements Pet` gave
+// obj.def.Interfaces = [Pet, Pet], and ANDing Pet's requirement with itself
+// squares its own group count, which can trip the cap on a schema that is
+// otherwise well within it. gqlparser refuses that SDL since v2.5.64, so the
+// dedup in combineWithInterfaces is driven with the repeated name directly.
 func TestDuplicateInterfaceNameIsNotCombinedTwice(t *testing.T) {
-	const sdl = `
+	const pet = `
 directive @requiresScopes(scopes: [[String!]!]!) on FIELD_DEFINITION | OBJECT | INTERFACE
 interface Pet @requiresScopes(scopes: [["a"], ["b"], ["c"], ["d"], ["e"], ["f"], ["g"], ["h"]]) { name: String! }
 type Dog implements Pet { name: String! }
-extend type Dog implements Pet
 type Query { pet: Pet! }
 `
-	s, err := NewSchema(SDL(sdl),
-		Query(Field("pet", func(Root) authzPet { return &authzDog{} })),
-		Interface[authzPet]("Pet"),
-		Object[authzDog]("Dog", Field("name", func(*authzDog) string { return "" })),
-	)
-	if err != nil {
-		t.Fatalf("NewSchema: %v (Pet's 8 groups combined with itself would be 64, exactly at the cap, but combined with anything else would trip it)", err)
+	if _, err := NewSchema(SDL(pet + "extend type Dog implements Pet\n")); err == nil || !strings.Contains(err.Error(), "can only implement Pet once") {
+		t.Fatalf("NewSchema with Pet implemented twice: %v, want gqlparser's refusal; if it is accepted again, this test must build the schema end to end", err)
 	}
-	dog := s.objects["Dog"]
-	if got := dog.requires.groupCount(); got != 8 {
-		t.Errorf("Dog's type-level requirement has %d groups, want 8 (Pet counted once, not squared to 64)", got)
+
+	b := &schemaBuilder{
+		ast:           gqlparser.MustLoadSchema(&ast.Source{Input: pet}),
+		reqDirectives: []reqDirective{{name: authDirective, arg: "scopes", shape: ScopesNested, builtin: true}},
+	}
+	req, capped := b.combineWithInterfaces("Dog", Requirement{}, []string{"Pet", "Pet"}, func(d *ast.Definition) ast.DirectiveList { return d.Directives })
+	if capped || len(b.errs) > 0 {
+		t.Fatalf("capped = %v, errs = %v (Pet's 8 groups combined with itself would be 64, exactly at the cap, but combined with anything else would trip it)", capped, b.errs)
+	}
+	if got := req.groupCount(); got != 8 {
+		t.Errorf("Dog's requirement from [Pet, Pet] has %d groups, want 8 (Pet counted once, not squared to 64)", got)
 	}
 }
 

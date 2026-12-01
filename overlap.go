@@ -198,10 +198,11 @@ func across(x, y alike, same func(a, b *ast.Field) bool) (a, b *ast.Field, diffe
 }
 
 // groupShape is what SameResponseShape needs of a group: its fields that have
-// a type, alike in how that type is wrapped, and those of a leaf type, alike
-// in which.
+// a type, alike in how that type is wrapped and in its named type, and its
+// first field of a leaf type.
 type groupShape struct {
-	typed, leaves alike
+	typed, named alike
+	leaf         *ast.Field
 }
 
 // groupParents is a group split the way SameForCommonParents compares it:
@@ -707,14 +708,9 @@ func (m *mergeCheck) shapeOf(g *fieldGroupSet) *groupShape {
 		case sh.typed.odd == nil && !sameWrapping(sh.typed.first, f):
 			sh.typed.odd = f
 		}
-		if !m.isLeaf(f) {
-			continue
-		}
-		switch {
-		case sh.leaves.first == nil:
-			sh.leaves.first = f
-		case sh.leaves.odd == nil && !sameNamedType(sh.leaves.first, f):
-			sh.leaves.odd = f
+		sh.named.add(f)
+		if sh.leaf == nil && m.isLeaf(f) {
+			sh.leaf = f
 		}
 	}
 	return sh
@@ -749,17 +745,20 @@ func (m *mergeCheck) shapeWithin(g *fieldGroupSet, path []string) {
 
 // shapeBetween is SameResponseShape between the groups two sets have under
 // one response name: every typed field of one wrapped as every typed field of
-// the other, and every leaf of one the type of every leaf of the other. A
-// composite type conflicts with nothing at its own level, which is why the
-// leaves are a list of their own rather than compared through the first typed
-// field.
+// the other, and, where either holds a leaf, every typed field of both of that
+// leaf's type. Two composite types conflict with nothing at their own level,
+// which is why a leaf is what makes the named types matter.
 func (m *mergeCheck) shapeBetween(x, y *fieldGroupSet, path []string) {
 	sx, sy := m.shapeOf(x), m.shapeOf(y)
 	if a, b, differ := across(sx.typed, sy.typed, sameWrapping); differ {
 		m.reportTypes(path, x.name, a, b)
 		return
 	}
-	if a, b, differ := across(sx.leaves, sy.leaves, sameNamedType); differ {
+	leaf := sx.leaf
+	if leaf == nil {
+		leaf = sy.leaf
+	}
+	if a, b, differ := leafApart(leaf, sx.named, sy.named); differ {
 		m.reportTypes(path, x.name, a, b)
 		return
 	}
@@ -776,13 +775,13 @@ func inOrder(a, b *ast.Field) (*ast.Field, *ast.Field) {
 }
 
 // shapeConflict finds two fields whose types doTypesConflict would refuse:
-// wrapped differently in lists or non-null, or two different leaf types.
-// A composite type conflicts with nothing at its own level, so the relation
-// is not transitive, and comparing each field with the first would miss a
-// leaf pair a composite field sits between.
+// wrapped differently in lists or non-null, or a leaf type beside any other
+// named type, composite or leaf. Two composite types conflict with nothing at
+// their own level, so the relation is not transitive, and comparing each
+// field with the first would miss a leaf a composite field sits beside.
 func (m *mergeCheck) shapeConflict(g []*ast.Field) (a, b *ast.Field, ok bool) {
-	var first *ast.Field
-	var leaf *ast.Field
+	var first, leaf *ast.Field
+	var named alike
 	for _, f := range g {
 		if f.Definition == nil {
 			continue
@@ -792,15 +791,41 @@ func (m *mergeCheck) shapeConflict(g []*ast.Field) (a, b *ast.Field, ok bool) {
 		} else if wrapping(first.Definition.Type) != wrapping(f.Definition.Type) {
 			return first, f, true
 		}
-		if m.isLeaf(f) {
-			if leaf == nil {
-				leaf = f
-			} else if leaf.Definition.Type.Name() != f.Definition.Type.Name() {
+		named.add(f)
+		if leaf == nil && m.isLeaf(f) {
+			leaf = f
+		}
+	}
+	return leafApart(leaf, named)
+}
+
+// leafApart finds, given a leaf field, a typed field of sets whose named type
+// is not the leaf's: a leaf has no subfields to compare later, so it agrees
+// only with its own type. Each set is alike in named type, so its first field
+// and its odd one are the only candidates.
+func leafApart(leaf *ast.Field, sets ...alike) (a, b *ast.Field, differ bool) {
+	if leaf == nil {
+		return nil, nil, false
+	}
+	for _, s := range sets {
+		for _, f := range []*ast.Field{s.first, s.odd} {
+			if f != nil && !sameNamedType(leaf, f) {
 				return leaf, f, true
 			}
 		}
 	}
 	return nil, nil, false
+}
+
+// add puts f in l, which stays alike in named type: its first field, and the
+// first that differs from it.
+func (l *alike) add(f *ast.Field) {
+	switch {
+	case l.first == nil:
+		l.first = f
+	case l.odd == nil && !sameNamedType(l.first, f):
+		l.odd = f
+	}
 }
 
 // wrapping is t's list and non-null structure without the named type.
@@ -810,12 +835,15 @@ func wrapping(t *ast.Type) string {
 		if t.Elem != nil {
 			b.WriteByte('[')
 		}
-		// Only the named type's own nullability: gqlparser's doTypesConflict
-		// steps into a list without comparing the list's, and this rule has
-		// to agree with it on what is valid, or the same selection would be
-		// valid or not depending on how large the document around it is.
-		if t.NonNull && t.Elem == nil {
+		// Every level's nullability, the list's own included: [Int]! and
+		// [Int] are two response shapes, as gqlparser and graphql-js agree.
+		// gqlparser before v2.5.64 compared only the named type's, and this
+		// rule has to agree with it on what is valid, or the same selection
+		// would be valid or not depending on how large the document is.
+		if t.NonNull {
 			b.WriteByte('!')
+		} else {
+			b.WriteByte('?')
 		}
 	}
 	return b.String()

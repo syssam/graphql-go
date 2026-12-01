@@ -243,12 +243,21 @@ func TestWSOnConnectSeesUpgradeRequest(t *testing.T) {
 	}
 
 	app := fiber.New()
+	// Locals set by middleware before the upgrade: the method whose
+	// signature contrib/websocket v1.3 changed.
+	app.Use(func(c fiber.Ctx) error {
+		c.Locals("tenant", "acme")
+		return c.Next()
+	})
 	app.Get("/graphql", WS(graphql.NewExecutor(s), WithOnConnect(
 		func(ctx context.Context, _ []byte) (context.Context, error) {
 			conn := ConnFrom(ctx)
 			if conn == nil {
 				t.Error("no connection on the ConnectFunc context")
 				return ctx, nil
+			}
+			if got := conn.Locals("tenant"); got != "acme" {
+				t.Errorf(`Locals("tenant") = %v, want acme`, got)
 			}
 			return context.WithValue(ctx, userKey{}, conn.Headers("X-User")), nil
 		})))
