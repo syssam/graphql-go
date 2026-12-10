@@ -101,7 +101,7 @@ func fieldsModule(t *testing.T, fields string) (dir, cfg string) {
 
 type Server struct {
 	Name  string
-	URL   string
+	Link  string
 	Notes string
 }
 
@@ -123,7 +123,7 @@ func (s *Server) Label() string { return s.Name }
 
 const serverFields = `fields:
   AiMcpServer:
-    url: { name: URL }
+    url: { name: Link }
     label: { name: Label, method: true }
     note: { name: Notes, value: true }
 `
@@ -135,7 +135,7 @@ func TestFieldsNameMethodAndValueBindTheGoSide(t *testing.T) {
 	}
 	src := generated(t, dir, "graph/generated.go")
 	for what, want := range map[string]string{
-		"name":   `graphql.Field("url", func(v *ext.Server) string { return v.URL })`,
+		"name":   `graphql.Field("url", func(v *ext.Server) string { return v.Link })`,
 		"method": `graphql.Field("label", func(v *ext.Server) string { return v.Label() })`,
 		"value":  `graphql.Field("note", func(v *ext.Server) string { return v.Notes })`,
 	} {
@@ -154,7 +154,7 @@ func TestFieldsNameMethodAndValueBindTheGoSide(t *testing.T) {
 		t.Fatal(err)
 	}
 	src = generated(t, dir2, "graph/generated.go")
-	for _, want := range []string{"return v.Url }", "return v.Label }", "*string { return v.Note }"} {
+	for _, want := range []string{"return v.URL }", "return v.Label }", "*string { return v.Note }"} {
 		if !strings.Contains(src, want) {
 			t.Errorf("without fields, generated.go lacks %s:\n%s", want, src)
 		}

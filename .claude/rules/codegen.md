@@ -114,8 +114,8 @@ constant name from the SDL value for an enum whose model it wrote itself, which 
 because it wrote both sides; for a mapped enum it is a guess, and a wrong guess is a compile
 error in a file marked DO NOT EDIT. `constIndex` reads each exported string constant's *value*
 -- `AccessPolicyExpectVisible = "VISIBLE"` answers `VISIBLE` exactly, where the derivation
-gives `AccessPolicyExpectationVisible`, and `WorkspaceID = "WORKSPACE_ID"` where it gives
-`Workspace_id`. `TypeBinding.Values` carries the result. An enum the SDL does *not* map binds
+gives `AccessPolicyExpectationVisible`, and `WorkspaceID = "WORKSPACE_ID"` where it gave
+`Workspace_id` before `goIdent` split on `_`. `TypeBinding.Values` carries the result. An enum the SDL does *not* map binds
 only when **every** value has a constant: a partial discovery would name the found ones in the
 generated model package, where they do not exist, so it binds nothing instead
 (`TestPartialEnumDiscoveryBindsNothing`). A mapped enum keeps the derived name for a value it
@@ -203,6 +203,20 @@ prefixes `X`: the prefix stays rather than being dropped so `_x` and `x` on one 
 both become `X` and collide, which the `graphql` tag would turn into a compile error.
 `TestGoIdentExportsALeadingUnderscore` carries positive controls -- `reason`, `id`, `ownerId`
 must be untouched -- because "prefix everything" passes the negative half on its own.
+
+**`goIdent` spells names as Go does (2026-12, a pre-v1 break).** It splits on `_` and where a
+lower-case letter meets anything else (ST1003's boundaries), capitalizes each word, and writes a
+word on ST1003's default initialism list -- copied from `honnef.co/go/tools/config`, not
+guessed -- in capitals, also before a plural `s` (`userIds` → `UserIDs`). Letters already in
+capitals stay, so `SKU` and `HTTPServer` are untouched, and an underscore between digits stays
+(`v1_2`). Enum constants still lower-case the value first, so `CREATED_AT` → `SortCreatedAt`.
+More SDL names now meet (`user_id`/`userId` → `UserID`); `checkIdentifiers` and
+`checkNameCollisions` already compare derived names, so that stays a refusal naming both
+(`TestUncompilableIdentifiersAreRefused`'s snake/camel cases; `TestGoIdentFollowsGoInitialisms`,
+both confirmed by breaking the camel split, the plural rule and the fold). **AutoBind does not use
+`goIdent`**: it matches a json tag, then the SDL name case-folded against the Go name, so
+`userUrl` finds `UserURL` or `UserUrl` alike and this change moved no binding. Wire's
+`foldName` is separate too.
 
 **Only an object type takes a pointer; an abstract one does not.** `goType` added `*` for
 object, interface and union alike. For an object that is right -- the Go side is a struct.
@@ -348,7 +362,8 @@ failed on the first request to reach it. Now the grouped `NewSchema(opts...)` ta
 group's `Bindings(r)`, so a group left out fails the build with `type X has no Object
 binding`, and one passed twice fails with `bound more than once`. It also means a large
 service has no 800-field struct to fill: each group is one registration, which `Config.Wire`
-writes (`examples/backoffice`'s `graph/wire.go`). Each Resolver method carries its
+writes (`examples/backoffice`'s `graph/wire.go`). `Wire` returns one `graphql.SchemaOption`
+(`graphql.Options` over the groups), so it is passed beside other options, not appended to. Each Resolver method carries its
 field's coordinate and SDL description, as a gRPC service interface carries the `.proto`
 comments (`TestGeneratedGroupIsDocumented`).
 Groups with no Resolver are registered by

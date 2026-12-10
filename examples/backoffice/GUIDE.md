@@ -320,12 +320,12 @@ wire:
 and gqlc writes `graph/wire.go` from the `scaffold` list above it:
 
 ```go
-func Wire(d service.Services) []graphql.SchemaOption {
-	return []graphql.SchemaOption{
+func Wire(d service.Services) graphql.SchemaOption {
+	return graphql.Options(
 		category.Bindings(category.NewHandler(d.Category)),
 		customer.Bindings(customer.NewHandler(d.Customer)),
 		// ... one line per entity
-	}
+	)
 }
 ```
 
@@ -344,7 +344,7 @@ func NewHandler(svc *productsvc.Service) *Handler { return &Handler{svc: svc} }
 
 // server.go
 func NewSchema(s service.Services) (*graphql.Schema, error) {
-	return graph.NewSchema(s.Entities(), append(graph.Wire(s), scalars)...)
+	return graph.NewSchema(s.Entities(), graph.Wire(s), scalars)
 }
 ```
 

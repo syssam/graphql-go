@@ -147,7 +147,7 @@ func TestOmittableIsNeverAListElement(t *testing.T) {
 	// them. gqlgen wrapped it, and a schema moved from it restored 699 such
 	// fields with a regular expression over the generated models.
 	want := []string{
-		"Tags graphql.Omittable[[]*string]", "Ids graphql.Omittable[[]graphql.ID]", "Authors graphql.Omittable[[]*Author]",
+		"Tags graphql.Omittable[[]*string]", "IDs graphql.Omittable[[]graphql.ID]", "Authors graphql.Omittable[[]*Author]",
 		"Grid graphql.Omittable[[][]*int]", "Must []string", "Title graphql.Omittable[*string]",
 	}
 	for name, pointers := range map[string]bool{"values": false, "pointers": true} {

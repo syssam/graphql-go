@@ -21,7 +21,15 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
+	graphql "github.com/syssam/graphql-go"
 	"github.com/syssam/graphql-go/examples/backoffice/graph"
+	"github.com/syssam/graphql-go/examples/backoffice/graph/category"
+	"github.com/syssam/graphql-go/examples/backoffice/graph/customer"
+	"github.com/syssam/graphql-go/examples/backoffice/graph/order"
+	"github.com/syssam/graphql-go/examples/backoffice/graph/orderitem"
+	"github.com/syssam/graphql-go/examples/backoffice/graph/product"
+	"github.com/syssam/graphql-go/examples/backoffice/graph/stock"
+	"github.com/syssam/graphql-go/examples/backoffice/graph/warehouse"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/service"
 	"github.com/syssam/graphql-go/examples/backoffice/internal/viewer"
 )
@@ -547,12 +555,13 @@ func TestORMValidationIsAFieldError(t *testing.T) {
 	a.refused(`mutation { createCategory(input: {name: ""}) { id } }`, "BAD_USER_INPUT", "name")
 }
 
-// graph.Wire is generated, so no entity can be left out of it by hand. What
-// it returns is still one binding per entity, and each is needed for exactly
-// its own entity: left out, the schema does not build, and what it reports
-// unbound is that entity's type and no other -- not a schema that builds and
-// fails the first request to reach it, and not one group taking another down
-// with it.
+// graph.Wire is generated, so no entity can be left out of it by hand. It
+// returns one option holding a binding per entity, and each is needed for
+// exactly its own entity: left out, the schema does not build, and what it
+// reports unbound is that entity's type and no other -- not a schema that
+// builds and fails the first request to reach it, and not one group taking
+// another down with it. Wire's option cannot be taken apart, so its lines are
+// written out here and held to wire.go's count, which a new entity changes.
 func TestEveryGroupWireReturnsBindsItsOwnEntity(t *testing.T) {
 	var services service.Services
 	fxtest.New(t, service.Module, fx.Provide(NewDB), fx.Supply(testConfig(t), DBOptions(nil)),
@@ -562,7 +571,22 @@ func TestEveryGroupWireReturnsBindsItsOwnEntity(t *testing.T) {
 	if _, err := NewSchema(services); err != nil {
 		t.Fatalf("the whole list does not build: %v", err)
 	}
-	bindings := graph.Wire(services)
+	bindings := []graphql.SchemaOption{
+		category.Bindings(category.NewHandler(services.Category)),
+		customer.Bindings(customer.NewHandler(services.Customer)),
+		order.Bindings(order.NewHandler(services.Order)),
+		orderitem.Bindings(orderitem.NewHandler(services.OrderItem)),
+		product.Bindings(product.NewHandler(services.Product)),
+		stock.Bindings(stock.NewHandler(services.Stock)),
+		warehouse.Bindings(warehouse.NewHandler(services.Warehouse)),
+	}
+	wire, err := os.ReadFile(filepath.Join("graph", "wire.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(wire), ".Bindings("); n != len(bindings) {
+		t.Fatalf("graph/wire.go binds %d groups and this test %d; add the new group's line here", n, len(bindings))
+	}
 	var entities []string
 	for i := range bindings {
 		_, err := graph.NewSchema(services.Entities(), append(slices.Delete(slices.Clone(bindings), i, i+1), scalars)...)

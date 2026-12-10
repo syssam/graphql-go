@@ -39,13 +39,13 @@ func verifyModule(t *testing.T, field string) (string, Config) {
 
 // Verify builds what was generated, so the generate that writes code that
 // does not compile is the one that says so. Without it this one exits 0: url
-// is written as v.Url against a field called URL.
+// is written as v.URL against a field called Url.
 func TestVerifyFailsAGenerateWhoseOutputDoesNotBuild(t *testing.T) {
 	t.Parallel()
 	if testing.Short() {
 		t.Skip("skipping go build subprocess")
 	}
-	_, cfg := verifyModule(t, "URL")
+	_, cfg := verifyModule(t, "Url")
 	if err := Generate(context.Background(), cfg); err != nil {
 		t.Fatalf("without Verify the generate is expected to pass, which is the problem: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestVerifyFailsAGenerateWhoseOutputDoesNotBuild(t *testing.T) {
 	if err == nil {
 		t.Fatal("Verify passed a generate whose output does not build")
 	}
-	for _, want := range []string{"codegen: verify:", "generated.go", "Url"} {
+	for _, want := range []string{"codegen: verify:", "generated.go", "URL"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the error does not mention %q:\n%v", want, err)
 		}
@@ -76,7 +76,7 @@ func TestVerifyPassesOutputThatBuilds(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping go build subprocess")
 	}
-	_, cfg := verifyModule(t, "Url")
+	_, cfg := verifyModule(t, "URL")
 	cfg.Verify = true
 	if err := Generate(context.Background(), cfg); err != nil {
 		t.Fatalf("Verify refused output that builds: %v", err)

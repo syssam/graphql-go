@@ -54,7 +54,7 @@ func TestWireBuildsEveryGroupFromOneDependenciesValue(t *testing.T) {
 	wire := readFile(t, filepath.Join(dir, "graph", "wire.go"))
 	for _, want := range []string{
 		generatedMarker,
-		"func Wire(d deps.Deps) []graphql.SchemaOption",
+		"func Wire(d deps.Deps) graphql.SchemaOption",
 		"user.Bindings(user.NewHandler(d))",
 		"post.Bindings(resolver.NewPosts(d))",
 	} {
@@ -91,11 +91,8 @@ import (
 
 func TestWire(t *testing.T) {
 	t.Parallel()
-	opts := graph.Wire(deps.Deps{Greeting: "hi"})
-	if len(opts) != 2 {
-		t.Fatalf("Wire returned %d bindings, want one per group with a Resolver", len(opts))
-	}
-	if _, err := graph.NewSchema(opts...); err != nil {
+	// A group left out of Wire is an unbound type here, so building is the check.
+	if _, err := graph.NewSchema(graph.Wire(deps.Deps{Greeting: "hi"})); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -202,11 +199,8 @@ import (
 
 func TestWire(t *testing.T) {
 	t.Parallel()
-	opts := graph.Wire(deps.Deps{})
-	if len(opts) != 2 {
-		t.Fatalf("Wire returned %d bindings, want one per group", len(opts))
-	}
-	if _, err := graph.NewSchema(opts...); err != nil {
+	// A group left out of Wire is an unbound type here, so building is the check.
+	if _, err := graph.NewSchema(graph.Wire(deps.Deps{})); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -290,7 +284,7 @@ func TestWireWithTheDependenciesInTheGeneratedPackage(t *testing.T) {
 		t.Fatal(err)
 	}
 	wire := readFile(t, filepath.Join(dir, "graph", "wire.go"))
-	if strings.Contains(wire, `"hello/graph"`) || !strings.Contains(wire, "func Wire(d Deps) []graphql.SchemaOption") {
+	if strings.Contains(wire, `"hello/graph"`) || !strings.Contains(wire, "func Wire(d Deps) graphql.SchemaOption") {
 		t.Errorf("wire.go should name Deps unqualified and import nothing for it:\n%s", wire)
 	}
 	goBuild(t, dir)
@@ -405,7 +399,7 @@ func TestWireHandsAGroupTheFieldNamedAfterIt(t *testing.T) {
 	}
 	wire := readFile(t, filepath.Join(dir, "graph", "wire.go"))
 	for _, want := range []string{
-		"func Wire(d deps.Deps) []graphql.SchemaOption",
+		"func Wire(d deps.Deps) graphql.SchemaOption",
 		"user.Bindings(user.NewHandler(d.User))",
 		"post.Bindings(resolver.NewPosts(d.Post))",
 	} {
@@ -454,11 +448,8 @@ import (
 
 func TestWire(t *testing.T) {
 	t.Parallel()
-	opts := graph.Wire(deps.Deps{User: &user.Service{Greeting: "hi"}})
-	if len(opts) != 2 {
-		t.Fatalf("Wire returned %d bindings, want one per group with a Resolver", len(opts))
-	}
-	if _, err := graph.NewSchema(opts...); err != nil {
+	// A group left out of Wire is an unbound type here, so building is the check.
+	if _, err := graph.NewSchema(graph.Wire(deps.Deps{User: &user.Service{Greeting: "hi"}})); err != nil {
 		t.Fatal(err)
 	}
 }

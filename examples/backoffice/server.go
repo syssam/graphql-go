@@ -34,7 +34,7 @@ var scalars = graphqlgo.Scalars()
 // and stops there, so a missing entity is a compile error in wire.go rather
 // than something a container reports when the process starts.
 func NewSchema(s service.Services) (*graphql.Schema, error) {
-	return graph.NewSchema(s.Entities(), append(graph.Wire(s), scalars)...)
+	return graph.NewSchema(s.Entities(), graph.Wire(s), scalars)
 }
 
 func NewExecutor(s *graphql.Schema, tr Tracing) *graphql.Executor {

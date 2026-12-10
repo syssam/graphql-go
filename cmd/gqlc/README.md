@@ -198,6 +198,13 @@ it, and without it that code falls back to the Go field name or skips the field 
 failing -- a struct-to-map helper, a validator naming the offending field in an error, a masker
 finding a field to redact, a setter table matching an aggregate's operations.
 
+A Go name is derived the way Go code is written: the SDL name is split on `_` and at camel-case
+boundaries, each word is capitalized, and a word on staticcheck ST1003's initialism list is written
+in capitals, plural `s` aside. So `userId` is `UserID`, `idIn` is `IDIn`, `httpUrl` is `HTTPURL`,
+`userIds` is `UserIDs`, and enum value `CREATED_AT` of `Sort` is the constant `SortCreatedAt`.
+Letters a word already has in capitals stay (`SKU`, `HTTPServer`). The GraphQL names on the wire
+are unchanged: every generated field carries its SDL name in a tag.
+
 `fieldNames` overrides the Go name derived for an SDL field or argument. A leading underscore keeps
 an `X` by default (`_lastUpdatedAt` is `XLastUpdatedAt`), because dropping it would leave the
 field unexported and could collide with a sibling; a schema with one such name and no sibling to
@@ -209,7 +216,8 @@ fieldNames:
 ```
 
 The value must be an exported Go identifier, and two names that end up identical on one type are
-refused with their SDL coordinates.
+refused with their SDL coordinates -- `user_id` and `userId` on one type are both `UserID`, and
+one of them needs a `fieldNames` entry.
 
 `fields` says how one field is answered, by type and by field, where gqlc's own reading is not
 the one to go by:
@@ -417,7 +425,7 @@ wire:
 ```
 
 ```go
-schema, err := graph.NewSchema(graph.Wire(deps.Deps{DB: db})...)
+schema, err := graph.NewSchema(graph.Wire(deps.Deps{DB: db}))
 ```
 
 `Deps` is a type of yours holding what resolvers need -- a database client,

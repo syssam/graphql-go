@@ -152,8 +152,9 @@ mux.Handle("/graphql", gqlmux.New(exec, gqlmux.WithDrain(d)))
 
 Once the schema has several groups, each registers its own bindings over its
 own Resolver, and `wire: { deps: ... }` in `gqlc.yaml` has gqlc write the list:
-`graph.NewSchema(graph.Wire(deps)...)`. A group left out is then a compile
-error rather than something a container reports at start-up. Each group's
+`graph.NewSchema(graph.Wire(deps))`, one option beside any others. A group
+left out is then a compile error rather than something a container reports at
+start-up. Each group's
 constructor is given the fields of `deps` its parameters are named after --
 none, one or several -- or else the field named after the group, which keeps
 its package from importing every other group's dependencies, and

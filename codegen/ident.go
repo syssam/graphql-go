@@ -72,10 +72,31 @@ func (b *builder) checkFieldNames() error {
 	return nil
 }
 
+// initialisms is staticcheck ST1003's default list (honnef.co/go/tools
+// config.DefaultConfig), the one golint started: a generated name spells
+// these in one case, so it reads as hand-written Go does and passes the
+// linter a consumer runs over it.
+var initialisms = map[string]bool{
+	"ACL": true, "API": true, "ASCII": true, "CPU": true, "CSS": true, "DNS": true,
+	"EOF": true, "GUID": true, "HTML": true, "HTTP": true, "HTTPS": true, "ID": true,
+	"IP": true, "JSON": true, "QPS": true, "RAM": true, "RPC": true, "SLA": true,
+	"SMTP": true, "SQL": true, "SSH": true, "TCP": true, "TLS": true, "TTL": true,
+	"UDP": true, "UI": true, "GID": true, "UID": true, "UUID": true, "URI": true,
+	"URL": true, "UTF8": true, "VM": true, "XML": true, "XMPP": true, "XSRF": true,
+	"XSS": true, "SIP": true, "RTP": true, "AMQP": true, "DB": true, "TS": true,
+}
+
+// goIdent derives the exported Go name for an SDL name. It splits on `_` and
+// where a lower-case letter is followed by anything else -- ST1003's word
+// boundaries -- and upper-cases each word's first letter. A word that is an
+// initialism, or one followed by a plural `s` (`Ids`, `Urls`), is written in
+// upper case; other letters are kept as written, so `SKU` and `HTTPServer`
+// stay as they are. An underscore between two digits is kept, since `v1_2`
+// and `v12` are different names.
+//
+// Two SDL names can now meet (`user_id` and `userId` are both `UserID`);
+// checkIdentifiers and checkNameCollisions refuse that, naming both.
 func goIdent(name string) string {
-	if name == "id" {
-		return "ID"
-	}
 	// A leading underscore has no upper case, so upper-casing the first rune
 	// left `_lastUpdatedAt` unexported -- and Input[T] skips unexported
 	// fields, so the input could never bind and NewSchema refused the whole
@@ -91,17 +112,62 @@ func goIdent(name string) string {
 	if trimmed == "" {
 		return "X"
 	}
-	r, w := utf8.DecodeRuneInString(trimmed)
-	s := string(unicode.ToUpper(r)) + trimmed[w:]
-	if strings.HasSuffix(s, "Id") {
-		s = s[:len(s)-2] + "ID"
+	var out strings.Builder
+	for _, w := range identWords(trimmed) {
+		out.WriteString(identWord(w))
 	}
+	s := out.String()
 	// Prefix when the name was underscored, or when upper-casing cannot
 	// export it at all -- a digit or a symbol first.
-	if trimmed != name || !unicode.IsUpper(unicode.ToUpper(r)) {
+	if r, _ := utf8.DecodeRuneInString(s); trimmed != name || !unicode.IsUpper(r) {
 		s = "X" + s
 	}
 	return s
+}
+
+// identWords splits a name into words at ST1003's boundaries. An underscore
+// separating two digits stays, as a word of its own.
+func identWords(name string) []string {
+	runes := []rune(name)
+	var words []string
+	start := 0
+	for i := 0; i < len(runes); i++ {
+		if runes[i] == '_' {
+			if i > start {
+				words = append(words, string(runes[start:i]))
+			}
+			j := i
+			for j < len(runes) && runes[j] == '_' {
+				j++
+			}
+			if i > 0 && j < len(runes) && unicode.IsDigit(runes[i-1]) && unicode.IsDigit(runes[j]) {
+				words = append(words, "_")
+			}
+			start, i = j, j-1
+			continue
+		}
+		if i+1 < len(runes) && unicode.IsLower(runes[i]) && !unicode.IsLower(runes[i+1]) && runes[i+1] != '_' {
+			words = append(words, string(runes[start:i+1]))
+			start = i + 1
+		}
+	}
+	if start < len(runes) {
+		words = append(words, string(runes[start:]))
+	}
+	return words
+}
+
+// identWord spells one word of a Go name.
+func identWord(w string) string {
+	u := strings.ToUpper(w)
+	if initialisms[u] {
+		return u
+	}
+	if stem, ok := strings.CutSuffix(w, "s"); ok && stem != "" && initialisms[strings.ToUpper(stem)] {
+		return strings.ToUpper(stem) + "s"
+	}
+	r, n := utf8.DecodeRuneInString(w)
+	return string(unicode.ToUpper(r)) + w[n:]
 }
 
 func (b *builder) argsName(typeName, field string) string {

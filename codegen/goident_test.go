@@ -32,6 +32,44 @@ func TestGoIdentExportsALeadingUnderscore(t *testing.T) {
 	}
 }
 
+// Generated names follow Go's naming: split on `_` and on camel-case
+// boundaries, and spell each initialism in one case, using staticcheck
+// ST1003's default list. Names that were already Go-style are unchanged.
+func TestGoIdentFollowsGoInitialisms(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ in, want string }{
+		{"created_at", "CreatedAt"},
+		{"idIn", "IDIn"},
+		{"userUrl", "UserURL"},
+		{"httpUrl", "HTTPURL"},
+		{"userIds", "UserIDs"},
+		{"apiKey", "APIKey"},
+		{"jsonData", "JSONData"},
+		{"uuid", "UUID"},
+		{"user_id", "UserID"},
+		{"http_error", "HTTPError"},
+		{"http2", "HTTP2"},
+		{"v1_2", "V1_2"},
+		{"name_", "Name"},
+		{"__type_name", "XTypeName"},
+		{"1st", "X1st"},
+		// Already Go-style, or carrying no initialism: unchanged.
+		{"ID", "ID"},
+		{"userID", "UserID"},
+		{"userURL", "UserURL"},
+		{"HTTPServer", "HTTPServer"},
+		{"SKU", "SKU"},
+		{"createdAt", "CreatedAt"},
+		{"ideas", "Ideas"},
+		{"identity", "Identity"},
+		{"maxStorageGb", "MaxStorageGb"},
+	} {
+		if got := goIdent(c.in); got != c.want {
+			t.Errorf("goIdent(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
 // The end of it: an SDL input carrying a leading-underscore field must produce
 // a schema that builds, not merely Go that compiles.
 func TestLeadingUnderscoreInputBuilds(t *testing.T) {

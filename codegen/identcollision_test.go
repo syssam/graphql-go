@@ -57,6 +57,23 @@ func TestUncompilableIdentifiersAreRefused(t *testing.T) {
 			sdl:  `enum Level { Low LOW } type Query { l: Level }`,
 			want: []string{"Level.Low", "Level.LOW", `"LevelLow"`},
 		},
+		// Splitting on `_` makes snake_case and camelCase spellings of one
+		// name meet, which they did not while `user_id` became `User_id`.
+		{
+			name: "snake and camel object fields",
+			sdl:  `type User { user_id: ID! userId: ID! } type Query { u: User }`,
+			want: []string{"User.user_id", "User.userId", `"UserID"`},
+		},
+		{
+			name: "snake and camel input fields",
+			sdl:  `input Filter { created_at: String createdAt: String } type Query { q(f: Filter): String }`,
+			want: []string{"Filter.created_at", "Filter.createdAt", `"CreatedAt"`},
+		},
+		{
+			name: "enum values that differ only by an underscore",
+			sdl:  `enum Sort { CREATED_AT CREATED__AT } type Query { s: Sort }`,
+			want: []string{"Sort.CREATED_AT", "Sort.CREATED__AT", `"SortCreatedAt"`},
+		},
 		{
 			name: "lower-case type",
 			sdl:  `enum color { RED } type Query { c: color }`,

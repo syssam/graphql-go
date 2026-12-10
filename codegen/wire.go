@@ -197,21 +197,22 @@ func (b *builder) emitWire(groups []string) (string, error) {
 		fmt.Fprintf(&w, "\t%s %q\n", qualifiers[importPath], importPath)
 	}
 	w.WriteString(")\n\n")
-	fmt.Fprintf(&w, `// Wire builds every group's Resolver from d and returns their bindings, to
-// pass to NewSchema. Nothing lists the groups by hand and nothing is resolved
-// when the process starts: each line calls the constructor beside a group's
-// implementation, and a group whose constructor is missing, or takes
-// something else, does not compile. A constructor is given what its
-// parameters are named after -- a field of d each, or nothing -- and
-// otherwise the field named after its group, where there is one, so its
-// package imports that and no more; an entry in the configuration's
-// wire.pass decides instead, for every group its type implements.
-func Wire(d %s) []graphql.SchemaOption {
+	fmt.Fprintf(&w, `// Wire builds every group's Resolver from d and returns their bindings as
+// one option, to pass to NewSchema beside any others. Nothing lists the
+// groups by hand and nothing is resolved when the process starts: each line
+// calls the constructor beside a group's implementation, and a group whose
+// constructor is missing, or takes something else, does not compile. A
+// constructor is given what its parameters are named after -- a field of d
+// each, or nothing -- and otherwise the field named after its group, where
+// there is one, so its package imports that and no more; an entry in the
+// configuration's wire.pass decides instead, for every group its type
+// implements.
+func Wire(d %s) graphql.SchemaOption {
 `, depsRef)
 	for _, constructor := range sharedOrder {
 		fmt.Fprintf(&w, "\t%s := %s(%s)\n", shared[constructor], constructor, sharedArg[constructor])
 	}
-	w.WriteString("\treturn []graphql.SchemaOption{\n")
+	w.WriteString("\treturn graphql.Options(\n")
 	for _, l := range lines {
 		if name := shared[l.constructor]; name != "" {
 			fmt.Fprintf(&w, "\t\t%s(%s),\n", l.bindings, name)
@@ -219,6 +220,6 @@ func Wire(d %s) []graphql.SchemaOption {
 		}
 		fmt.Fprintf(&w, "\t\t%s(%s(%s)),\n", l.bindings, l.constructor, l.arg)
 	}
-	w.WriteString("\t}\n}\n")
+	w.WriteString("\t)\n}\n")
 	return w.String(), nil
 }

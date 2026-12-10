@@ -15,17 +15,18 @@ import (
 	service "github.com/syssam/graphql-go/examples/backoffice/internal/service"
 )
 
-// Wire builds every group's Resolver from d and returns their bindings, to
-// pass to NewSchema. Nothing lists the groups by hand and nothing is resolved
-// when the process starts: each line calls the constructor beside a group's
-// implementation, and a group whose constructor is missing, or takes
-// something else, does not compile. A constructor is given what its
-// parameters are named after -- a field of d each, or nothing -- and
-// otherwise the field named after its group, where there is one, so its
-// package imports that and no more; an entry in the configuration's
-// wire.pass decides instead, for every group its type implements.
-func Wire(d service.Services) []graphql.SchemaOption {
-	return []graphql.SchemaOption{
+// Wire builds every group's Resolver from d and returns their bindings as
+// one option, to pass to NewSchema beside any others. Nothing lists the
+// groups by hand and nothing is resolved when the process starts: each line
+// calls the constructor beside a group's implementation, and a group whose
+// constructor is missing, or takes something else, does not compile. A
+// constructor is given what its parameters are named after -- a field of d
+// each, or nothing -- and otherwise the field named after its group, where
+// there is one, so its package imports that and no more; an entry in the
+// configuration's wire.pass decides instead, for every group its type
+// implements.
+func Wire(d service.Services) graphql.SchemaOption {
+	return graphql.Options(
 		category.Bindings(category.NewHandler(d.Category)),
 		customer.Bindings(customer.NewHandler(d.Customer)),
 		order.Bindings(order.NewHandler(d.Order)),
@@ -33,5 +34,5 @@ func Wire(d service.Services) []graphql.SchemaOption {
 		product.Bindings(product.NewHandler(d.Product)),
 		stock.Bindings(stock.NewHandler(d.Stock)),
 		warehouse.Bindings(warehouse.NewHandler(d.Warehouse)),
-	}
+	)
 }
