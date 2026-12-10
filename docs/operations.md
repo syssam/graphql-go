@@ -317,9 +317,10 @@ that are killed at `GOMAXPROCS=20` survive at 4 and at 2:
 | 4 | 4 | survives, peak heap 211 MB |
 | 2 | 2 | survives, peak heap 209 MB |
 
-`WithMaxConcurrency` defaults to 4 × GOMAXPROCS, so capping CPU caps the
-engine's own fan-out and with it how much response is live at once. **Many CPUs
-with little memory is the dangerous combination**, and it is the one a
+`WithMaxConcurrency` does not bound fan-out (see "Goroutines grow with the
+request" above), so capping CPU does not cap how much response is live at once:
+bound that with `WithQueryCost`, `WithMaxComplexity` and `WithMaxResponseBytes`.
+**Many CPUs with little memory is still the dangerous combination**, and it is the one a
 generously-sized node with a small pod limit produces by default.
 
 One reading trap: `runtime.MemStats.Sys` goes above the container limit (305 MB
@@ -340,8 +341,9 @@ count, and `GOMEMLIMIT` set, before it wants anything else.
 
 Stated so that nobody reads silence as a result.
 
-- **Everything in `docs/performance.md` was measured on Windows** on one
-  developer machine. CI builds and tests on Linux and macOS; it does not
+- **Most of `docs/performance.md` was measured on Windows** on one developer
+  machine; the exceptions, measured on Linux, are the latency percentiles and
+  the connection-scale rows. CI builds and tests on Linux and macOS; it does not
   benchmark them.
 - ~~Latency percentiles.~~ Measured on Linux, where the clock tick is 17 ns
   rather than this machine's 211 µs; see

@@ -781,6 +781,22 @@ goroutine in the process. A new test that reads process-wide state belongs with 
 fixture maps (`goTag`, `lastUpdated`, ...) are read-only; one a test mutates is a race,
 which `go test -race -count=3 ./codegen` is the check for.
 
+**No `graphql.Args[A]()` is emitted** (`emitBindings`): `ResolveArgs`/`FieldArgs`/`SubscribeArgs`
+name `A` and `NewSchema` derives the binding (`argsDecoderFor`), which is all the empty call
+did. Each was one more generic instantiation per field with arguments. Measured on
+`examples/backoffice`'s `order` group (7 of them), linux/amd64 export data: graphql-go code
+instantiated 91 779 -> 85 185 bytes (-7.2%); compile CPU of that package 439 -> 410 ms
+(-6.6%, p=0.000, n=30 interleaved, user+sys of `compile` via `-toolexec`). The
+`TestBindingCodeSize` fixture lost its four and its bound went from 118 KB to 112 KB (106 440
+measured). The derived decoder builds its value with `reflect.New` rather than `new(A)`.
+**Descriptions are doc comments** on models, fields, inputs, enums and values, and each args
+struct carries its coordinate (`writeDoc`, through `commentText`); a comment line splits
+gofmt's alignment, so a documented field ends a column block. **Generated enums have
+`String()` and `IsValid()`**, receiver `v` because `TestEveryNameGeneratedCodeDeclaresIsReserved`
+counts a receiver as a declared name and `v` is reserved already (`e` was not). **A source whose
+copy's name before the first dot is a Windows device name is refused in `emit`**: `go:embed`
+rejects `con.graphql` on every platform (`TestGenerateRefusesASourceNamedForAWindowsDevice`).
+
 **`FuzzRender`** (`fuzz_test.go`) feeds arbitrary SDL to `Render`: no panic, no
 `codegen: format` error (gqlc emitting Go that does not parse from text it copied out of the
 SDL) and identical output twice. CI's fuzz job finds it by `go test -list`. A seed exists for

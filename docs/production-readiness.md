@@ -14,7 +14,7 @@ missing is what only time, releases and users produce:
 
 | Blocker | Evidence | What clears it |
 |---|---|---|
-| No release | graphql-go has no tag; consumers pin commits. velox is v0.3.0, pre-1.0, with breaking changes allowed without a deprecation cycle. | Tag graphql-go; ship velox v1.0 with the COMPATIBILITY.md guarantees in force. |
+| No release | graphql-go has no tag; consumers pin commits. velox is v1.0.0-rc.1 (pinned by commit), pre-release, with breaking changes allowed without a deprecation cycle. | Tag graphql-go; ship velox v1.0 with the COMPATIBILITY.md guarantees in force. |
 | No production hours | `docs/operations.md`: "This engine has not served a real request outside a benchmark." | Run one non-critical internal service behind the company's existing gateway, shadowing a known-good one, and compare. |
 | One maintainer | Both repositories. | A second owner for each, and a security contact that is not the author. |
 | No external security review | Authorization, input coercion, validation and the transports are reviewed and fuzzed in-repo only; an in-repo adversarial pass found the three issues below. | An independent review of `authz*`, `coerce.go` and `transport/`; [`external-review.md`](external-review.md) is its scope, with what the in-repo passes already found. |
@@ -96,7 +96,7 @@ rebuild's CPU (fixed, -35% on the group packages), that the documented depth
 limit locked IDEs and client generators out of introspection (fixed), and
 that gqlparser's default `MaxIntrospectionDepth` rule is exponential in
 fragment spreads -- a 1.1 KB document cost two seconds of validation, with or
-without introspection enabled (replaced here; gqlgen uses the same rule).
+without introspection enabled (fixed upstream in gqlparser v2.5.59, which memoizes it; the in-repo replacement is gone and `TestMaxIntrospectionDepthIsLinearInFragments` stays).
 
 ## What is still unmeasured or open
 

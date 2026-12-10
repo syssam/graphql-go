@@ -170,6 +170,16 @@ like if the thing under test were broken:
   more, so an exported variable's type and a constant's value could change under an unchanged
   line. It renders the declared type and the value, following a re-export into the internal
   package it comes from.
+- **Three legs, one word size.** Linux, Windows and macOS are all 64-bit, so an int64
+  narrowed to `int` (cost pricing) and a float-to-int64 conversion that differs by
+  architecture passed every leg and were found by review in the same week. CI's `test386`
+  job (`scripts/ci-local.sh test386`) vets and tests the root module with `GOARCH=386`,
+  without `-race`, which 386 does not support. Its first run (2026-12-10) found two tests that
+  did not compile on a 32-bit `int`, `TestStructSizes` pinning 64-bit sizes, and three
+  plan-cache tests whose fixed budgets are sized against 64-bit memory; those skip on 32-bit
+  (`skipOn32Bit`), since a 32-bit plan really is smaller and the AST constants over-charge,
+  the safe direction. Run locally on an arm64 Mac, the job is emulated and three wall-clock
+  tests can fail there only; the script names them.
 
 - `TestPoolCapCoversALargeSchemasIntrospection` passed for the whole life of the 8 MiB pool
   cap and was guarding nothing, because it asserted a size **derived** from the thing it was
@@ -187,10 +197,16 @@ like if the thing under test were broken:
 text, so an alias, a field holding the context or a second `OperationFrom` hid the pair; it
 rendered every composite literal as `?`, so two different `struct{}` keys were one; and it
 compared the key's text, so a constant, a variable holding the key and the literal were three.
-It now also follows a type alias, an embedding struct, method values and an interface variable
-assigned in the same function, and places a call inside a named closure where the closure is
-used. **It sees one function at a time**: a `Get` in one helper and the `Set` in another is the
-same race and passes clean. `lint/testdata/src/b` has a `// want` line per variant and the
+It now also follows a type alias, an embedding struct, method values and expressions (an
+interface's included, `store.Get(oc, k)`), and an interface variable given the context in the
+package, at its declaration or by a later `s = oc`; renders a struct key by field name, so
+`k{a: "x"}` and `k{b: "", a: "x"}` are one key; places a call inside a named closure where the
+closure is used; and does not pair a `Get` and a `Set` in exclusive if/else or switch branches
+outside a loop or closure. **It sees one function at a time**: a `Get` in one helper and the
+`Set` in another is the same race and passes clean. Order is by position, so a deferred `Set`
+and a `Set` reached by a later loop pass are missed; two locally made contexts, and a key
+variable reassigned between the calls, are reported though no race exists (the doc comment on
+`ContextRace` lists these bounds). `lint/testdata/src/b` has a `// want` line per variant and the
 correct code beside each; `TestContextRaceOnTheRealContext` is the one that fails when the type
 is renamed.
 

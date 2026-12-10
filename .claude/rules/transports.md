@@ -137,9 +137,9 @@ answers before the stream as `application/graphql-response+json`, so a refusal i
 every other request error there (it was 200, whatever `apq.Resolve` returned) and the retry
 handshake stays 200.
 
-An unknown *hash* against a `TrustedStore` still answers `PersistedQueryNotFound`, not
-`PersistedQueryNotInList`, so a safelist now invites a retry it will then refuse. One wasted
-round trip, no weaker a safelist -- but it is why the safelist row sends query text.
+An unknown *hash* against a `TrustedStore` answers `PersistedQueryNotInList` too
+(`TestUnknownIDIsNotInList`): it was `PersistedQueryNotFound`, which invited a retry with the
+text that the safelist then refused. The safelist row still sends query text, the freeform case.
 
 `gqlecho` is `net/http` underneath, so it delegates to `gqlhttp`/`gqlsse`/`gqlws` rather than
 reimplementing them; its only addition over `echo.WrapHandler` is raising an
@@ -202,7 +202,9 @@ known: `gqlws` checks the drain before anything else, so a non-upgrade GET while
 503 where `gqlfiber` answers 426, then 403 (origin), then 503; and drain refusals are not in
 `transport/equivalence_test.go`. Two guards in `gqlwsproto` have no deterministic
 test and say so beside them (`closed(cfg.Closing)` in `subscribe`, and `Serve` waiting for
-`watch`); a reviewer's 50-run break of each failed 0 and 3 times. `gqlhttp` needs nothing.
+`watch`); a reviewer's 50-run break of each failed 0 and 3 times. `gqlhttp` needs nothing. `Serve` also waits for the ping goroutine
+(`c.pinged`, after `cancelAll`), which it did not: it returned with a ping inside
+`Socket.Write` and the driver closed the descriptor under it (`TestServeWaitsForAPingInFlight`).
 
 **Connection age and idle limits mirror grpc's `keepalive.ServerParameters`**, all off by
 default. On a WebSocket (`WithMaxConnectionAge(age, grace)`, `WithMaxConnectionIdle` on `gqlws`
@@ -295,7 +297,10 @@ and one built on `json.Encoder` ends them with a newline, which ended the event 
 the response on all three SSE handlers (`TestSSEFramesAPayloadThatContainsANewline`).
 **`gqlfiber` reads the body as sent** (`BodyRaw`), like the net/http handlers: Fiber's `Body()`
 decompresses, so a gzip body had two answers across transports, and a failed decode came back as
-Fiber's error text standing in for the body (`TestARequestBodyIsNeverDecompressed`).
+Fiber's error text standing in for the body (`TestARequestBodyIsNeverDecompressed`). Under
+`fiber.Config{StreamRequestBody: true}` it reads `BodyStream` itself, capped at the smaller of
+`WithMaxBodyBytes` and `BodyLimit`: `BodyRaw` wrote Fiber's own 413 past `BodyLimit` and returned
+its error text as the body, answered 400 (`TestAStreamedBodyIsBoundedLikeABufferedOne`).
 
 **`transport/gqlmux` is the three net/http handlers on one path** and adds no transport of its
 own. It links all three: the quickstart went from 11.23 MB and 224 packages to 11.70 MB and 232
@@ -330,9 +335,13 @@ will not serialize with the fallback body instead of leaving the client `[{...},
 
 **Smaller rules that exist once and are asserted across handlers.** Every HTTP-carrying handler
 answers `Vary: Accept`, since Accept picks the media type, the status of a request error, and
-behind `gqlmux` whether the URL streams. A body member of the wrong JSON type is refused in the
+behind `gqlmux` whether the URL streams; an Accept sent on several lines is read as one
+list (`httpreq.Accept`, `gqlfiber`'s `accept`), as RFC 9110 5.3 says, where every handler read
+the first line. A 405 for a non-query over GET carries `Allow: POST` -- POST alone, as
+graphql-http answers it, since listing GET invites the same request again. A body member of the wrong JSON type is refused in the
 request's words (`"query" must be a string, not a number.`), not encoding/json's, which name
-the Go struct and type. `WithReadLimit(0)` is no limit on both WebSocket drivers; coder/websocket
+the Go struct and type. `WithMaxBodyBytes(0)` refuses every non-empty body, and says so;
+`WithReadLimit(0)` is no limit on both WebSocket drivers; coder/websocket
 reads zero as "refuse every message", so `gqlws` passes it -1. **`Executor.Subscribe` returns
 nothing but a `*SubscribeError`**: a `SubscriptionInterceptor`'s own error is presented by the
 executor (`interceptorRefusal`) instead of reaching the transports raw, which sent its text past

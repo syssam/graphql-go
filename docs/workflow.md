@@ -15,7 +15,7 @@ One difference worth knowing before you start: **`gqlc` loads no Go packages
 unless you ask it to.** It reads SDL and writes Go, and that is all.
 (`autoBind`, below, is the one key that loads anything, and it loads export
 data for the packages it names rather than a module.) A 200-entity schema
-generates in under a second using 44 MB; gqlgen needs 31 s and 4.6 GB for the
+generates in under a second using 82 MB (72 MB split); gqlgen needs 31 s and 4.6 GB for the
 same schema because it type-checks its own output. The cost of that choice is
 that `gqlc` cannot guess at your Go types — you tell it, in `models:`, or you
 let it infer from names and take a resolver where it cannot.

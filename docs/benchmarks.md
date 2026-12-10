@@ -175,8 +175,8 @@ here rather than absorbed quietly into a smaller headline number.
 ## Confirmed
 
 **Generation time and memory, decisively.** At 200 entities gqlc generates in
-331 ms using 44 MB; gqlgen takes 31.4 s and peaks at **4.64 GB** -- 95x the
-time and 108x the memory. gqlgen grows superlinearly (2.9 s, 3.3 s, 7.8 s,
+430 ms using 82 MB (flat; 1.47 s and 72 MB split); gqlgen takes 40.7 s and
+peaks at **4.62 GB** -- 95x the time and 56x the memory, flat. gqlgen grows superlinearly (2.9 s, 3.3 s, 7.8 s,
 31.4 s for 5/10/50/200 entities) while gqlc stays near-flat (184 ms to 331 ms
 for a 40x larger schema). Design section 1 claimed gqlgen's whole-module type
 loading costs "minutes and several GB": several GB is now measured fact.

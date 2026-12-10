@@ -87,6 +87,36 @@ jobs:
             echo "$changed"; git diff --stat; exit 1
           fi
 
+  test386:
+    # Every other leg has a 64-bit int, so an int64 narrowed to int or a float
+    # converted to an integer type answers the same there whatever it does on
+    # a 32-bit target. Two review findings in one week were that bug (cost
+    # pricing truncating int64 to int; a float-to-int64 conversion that differs
+    # by architecture), and neither leg could have failed on it. The amd64
+    # runner executes a 386 binary natively. No -race: the detector does not
+    # support 386, and the test job runs the race suite. The root module only:
+    # the bugs this is for are in the engine, and the other modules' tests
+    # carry dependencies (SQLite, PostgreSQL drivers) that are not its subject.
+    name: test (linux/386)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: "**/go.sum"
+      # -count=1 because Go's cache of test results is in the restored build
+      # cache, and an unchanged package would answer "ok (cached)".
+      - name: Vet and test the root module as 32-bit
+        env:
+          GOARCH: "386"
+        run: |
+          go env GOARCH GOHOSTARCH
+          go vet ./...
+          go test -count=1 ./...
+
   postgres:
     # The velox example on a real server: projection, per-parent limits
     # (ROW_NUMBER), the ownership filter and error classification all meet a
@@ -350,7 +380,7 @@ jobs:
   ci-ok:
     name: CI passed
     if: ${{ always() }}
-    needs: [test, postgres, lint, bench, vuln, fuzz]
+    needs: [test, test386, postgres, lint, bench, vuln, fuzz]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

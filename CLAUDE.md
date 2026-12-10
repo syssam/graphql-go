@@ -116,7 +116,7 @@ first plan compile, and the request path writes JSON straight into a pooled buff
   memoized into a DAG, so **every walk over a plan must memoize on `*selectionSet`**.
 - **Execute** (`exec.go`, `exec_object.go`, `internal/jsonw`): `execState.writeObject` walks
   the plan. Null bubbling rewinds the writer; it never builds a value tree. `Field` is pure and
-  inline; `Resolve` is scheduled concurrently under a semaphore; `loader.Loader` batches per
+  inline; `Resolve` runs concurrently, one goroutine each, against a non-blocking slot budget; `loader.Loader` batches per
   announced wave.
 - **Subscriptions**: every event runs the whole operation chain.
 - **Codegen** (`codegen/`, `cmd/gqlc`): SDL only. It loads no Go packages unless `AutoBind`
@@ -148,7 +148,7 @@ The root package is ~36 files on purpose, because Go scopes encapsulation to the
   `/v3/` is the Fiber v2 module and will not build.
 - **No reflection on the request hot path.** Reflection is allowed at `NewSchema`, in
   `Args[T]`/`Input[T]` decode, and in the one documented nested-list traverser.
-- Go 1.27 minimum (generic methods, `reflect.TypeFor`).
+- Go 1.27 minimum (generic methods).
 - Root tests are `package graphql`. Reuse the fixture in `fixture_test.go`
   (`newFixtureExecutor`, `run`, `expectData`) instead of building a new schema per test.
   `exec_conformance_test.go` is the spec suite, and `api_align_test.go` guards the binding
@@ -184,8 +184,8 @@ The root package is ~36 files on purpose, because Go scopes encapsulation to the
 - **Status:** phases 1-4 are merged. **Not built:** `ext/authz` (only a batched `Guard` is
   left; `@policy` and `@authenticated` are already one option call each). **Declined:**
   `@defer`/`@stream`, which `introspection.go` strips on purpose, so adding them reverses a
-  decision. **Not measured:** anything in production, latency percentiles, and behaviour under
-  a cgroup memory limit (the last two need Linux).
+  decision. **Not measured:** anything in production. Linux latency percentiles and behaviour
+  under a cgroup memory limit are measured in `docs/operations.md`.
 - A 5 503-type ent-derived ERP schema is the **test corpus**, not the requirements: it found
   twelve bugs and one mis-sized constant, every one of which would break for any consumer, and
   the features it motivated are all opt-in and off by default. `codegen.md` has the trajectory

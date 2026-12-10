@@ -12,7 +12,7 @@ do one job from start to finish.
 | [README "Concepts"](../README.md#concepts) | Every constructor in one table: `Object`, `Field` vs `Resolve`, `Args`/`Input`, `Enum`, `Scalar`, `Interface`/`Union`, `Directive`, `Subscribe`. |
 | [`examples/blog`](../examples/blog) | Layering, generated bindings, a DataLoader, subscriptions. |
 | [`examples/storefront`](../examples/storefront) | Authorization, limits, and the server wiring a deployment needs. |
-| [`examples/README.md`](../examples/README.md) | What each of the seven examples is for, including `federation` and `relaynode`. |
+| [`examples/README.md`](../examples/README.md) | What each of the nine examples is for, including `federation` and `relaynode`. |
 
 **The API reference is godoc**: `go doc github.com/syssam/graphql-go`, or
 pkg.go.dev once published. [`doc.go`](../doc.go) is the package overview and is
@@ -22,7 +22,7 @@ the single best page to read before writing any binding.
 
 | Document | Answers |
 | --- | --- |
-| [`spec-conformance.md`](spec-conformance.md) | Which parts of the specification are met, which four gaps are in the parser rather than the engine, and how this engine compares with graphql-js, Apollo Server, graphql-yoga and gqlgen when they are actually run. |
+| [`spec-conformance.md`](spec-conformance.md) | Which parts of the specification are met, the one gap left (in the parser, not the engine), and how this engine compares with graphql-js, Apollo Server, graphql-yoga and gqlgen when they are actually run. |
 | [`graphql-http-audit.md`](graphql-http-audit.md) | The GraphQL-over-HTTP specification's own audit suite against `gqlhttp`. |
 | [`benchmarks.md`](benchmarks.md) | The comparison with gqlgen, including per-transport costs and what was retracted. |
 | [`performance.md`](performance.md) | Latency percentiles, subscriptions at scale, schema build cost, and a "what is not measured" section that is the point of the document. |
@@ -40,7 +40,7 @@ the single best page to read before writing any binding.
 
 | Document | Answers |
 | --- | --- |
-| [`root-package.md`](root-package.md) | Why the root is one package of ~32 files. |
+| [`root-package.md`](root-package.md) | Why the root is one package of ~36 files. |
 | [`module-layout.md`](module-layout.md) | Why this stays one module until publication. |
 | [`workflow.md`](workflow.md) | The development loop: gates, coverage, break-it testing, benchmarking. |
 

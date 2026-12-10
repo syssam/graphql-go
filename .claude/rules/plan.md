@@ -253,6 +253,25 @@ sum over the walk goes through `costAdd`. The walk carries its state on `costWal
 `paid` as well as the selection set** — the same `*selectionSet` costs differently paid and
 unpaid.
 
+**`@cost` and `@listSize` are read once, at `NewSchema`** (`cost_directive.go`), onto
+`fieldDef.cost`; the walk reads that pointer, never a directive, and only when `costWalk.sdl`
+is set -- `ensureCost` sets it, `OperationContext.Cost`'s no-model fallback does not. A
+directive counts only when declared in the specification's argument shape, bare or under a
+federation `@link` spelling (`fedlink.ReadLinks`), so a schema's own `@cost(complexity:)`
+neither prices nor fails. A `FieldWeight` entry wins over `@cost`; a type's `@cost` weighs the
+fields returning it (an abstract type, its costliest member); an implementing field inherits the
+interface field's `@listSize`. `sizedFields` is priced by `setCost` over the field's
+sub-selection with the page size handed to the named lists, without memoizing that one set:
+each plan field is visited at most once per memo key of its parent, so it stays linear.
+Malformed literals are build errors (gqlparser does not type-check directive arguments).
+Not implemented, by choice: `@cost` on arguments and input fields (checked, not priced -- it
+would need a per-request walk of argument values), dotted `slicingArguments` paths and
+list-length slicing (Apollo extensions; refused at build), enforcing
+`requireOneSlicingArgument` (the IBM text says "may"), and per-element weight multiplication
+(this model charges a field's weight once). `limits_costdirective_test.go`; breaking the
+`FieldWeight` precedence, the per-field `slicing`, `sized`, interface inheritance, the abstract
+maximum or the `sdl` gate each fails a named test there.
+
 ## Field arguments are read off the AST, never through `ArgumentMap`
 
 `fieldArguments` walks `f.Definition.Arguments` itself and evaluates each one with `astJSON`.
@@ -294,7 +313,7 @@ Reverting `fieldArguments` to `ArgumentMap` fails it on the exponent, trailing-z
 precision cases and panics the binary on the wide-integer one.
 
 **Introspection is not charged against depth, complexity or cost, and gqlparser's
-`MaxIntrospectionDepth` is replaced.** `examples/backoffice`, configured the way the docs
+`MaxIntrospectionDepth` runs as shipped (replaced here until v2.5.59).** `examples/backoffice`, configured the way the docs
 recommend (`WithMaxDepth(10)`), refused the introspection query GraphiQL and every client
 generator send with `MAX_DEPTH_EXCEEDED`: its `TypeRef` fragment nests `ofType` seven deep. On a
 300-entity schema that query is also 4.3 MB and, priced by list sizes, costlier than any

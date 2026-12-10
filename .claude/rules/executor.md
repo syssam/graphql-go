@@ -282,7 +282,9 @@ wrapper, so an identity check sent every batch down the `AfterFunc`-per-waiter p
 ~300 allocs per 100-row request (`TestBatchContextSharesOneCancellationWithoutWrapping`,
 `BenchmarkLoader*`). Outside `Execute` a
 `Loader` caches only under `loader.WithScope`; the unscoped fallback is shared by the whole
-process and must not cache (`TestOnlyAScopedLoadIsCachedOutsideExecute`).
+process and must not cache (`TestOnlyAScopedLoadIsCachedOutsideExecute`). A key the batch function
+omits is cached as not found, like a found one (`TestAnOmittedKeyIsCachedAsNotFound`); it was
+re-fetched every wave, and the `cached` set that tracked hits beside the value map went with it.
 **The coordinator counts the whole operation, not a stack of waves.** It keeps three numbers:
 announced tasks not yet begun, goroutines running (the operation's own goroutine plus every
 begun task, less those parked or waiting in `taskGroup.wait` for tasks of their own), and parked

@@ -78,7 +78,8 @@ code only unless `WithDocument` — "got invalid value" quotes the variable.
 the request that caused it. They live in `ext/otel` rather than as a loader option so
 `loader/` keeps depending on nothing but the engine and the standard library.
 `graphqlgo.loader.keys` is the attribute to alert on: one key per span means batching has
-degraded to N+1.
+degraded to N+1. A panicking batch function marks its span failed and re-panics to the loader's
+recovery (`endBatch`); the span used to end clean under a failed request.
 
 `ext/apq` is automatic persisted queries, opt-in through `WithPersistedQueries` on the HTTP
 transports and, on a subscribe message, on `gqlws` and `gqlfiber`. **A WebSocket miss goes out
@@ -137,16 +138,27 @@ it is charged: a negative `FieldWeight` makes a negative quote, and charging one
 **A request refused below the limiter is refunded in full** (`resp.HasRequestErrors()`: a cost,
 depth or complexity limit, an Authorizer error): it resolved nothing, and keeping the quote
 throttled a client's small queries for one oversized one. A request that ran keeps the quote
-unless `QueryCost.Actual` measured less. `MaxBuckets`, the LRU order and the refund cap each have
+unless `QueryCost.Actual` measured less. **A panic below it is refunded too** (a deferred refund
+that does not recover, so the panic reaches the executor unchanged). Reporting an oversized
+refusal does not create a bucket for its key, or a flood of them from made-up keys evicts real
+callers; a clock stepping backwards does not move a bucket's last refill back; a negative
+`RestoreRate` is zero. `MaxBuckets`, the LRU order and the refund cap each have
 a test that fails without them (`bucket_test.go`).
 
-`fed/` makes a schema an Apollo Federation subgraph and needs no engine change: `_entities`
+`fed/` makes a schema an Apollo Federation subgraph with one small engine hook (below): `_entities`
 is an ordinary root field returning a union, and a union resolves its concrete type from the
 dynamic Go type, the same path `Query.node` takes. The prelude adds only protocol
 scaffolding no author writes in any implementation, and `_service` returns the author's text
 verbatim because that text is what the router composes from. **Only object types with `@key`
 are `_Entity` members** — a union's members must be objects, and an interface carrying `@key`
 is reached through its implementing types, so a resolver for one is rejected at build time.
+**An entity's error is that entity's alone** (`TestAnEntityResolverErrorIsThatEntitysAlone`):
+null at its index, the error at `["_entities", i]`, the other entities kept, which is what
+Apollo's `@apollo/subgraph` answers; it used to fail the whole non-null field. That is the one
+engine hook `fed` has: `resolveEntities` puts an `internal/bindhook.ElementError` at the failed
+index, and `objectForGoType` returns its error, checked only in the branch where a value matched
+no possible type, so a value that resolves pays nothing. A failing batch fails each of its own
+representations and no others.
 `fed.BatchResolver` exists because `_entities` is the canonical N+1: the router sends every
 representation in one call, `fed.Resolver` resolves them in turn, and a DataLoader inside it
 cannot coalesce sequential `Load`s.
@@ -158,8 +170,12 @@ declared by copying the line `Directives` gives the canonical name, appended to 
 (`HasResolvableKey`): `gqlc` used to load with the bare declarations and look for a bare `@key`,
 so a schema the runtime served did not generate
 (`TestFederationReadsEverySpellingTheRuntimeDoes`). **A `@key` field set is refused at build for what composition
-refuses**: an alias, an argument, a directive, or a composite field with no sub-selection. A
-block-string `fields` is accepted.
+refuses**: an alias, an argument, a directive, or a composite field with no sub-selection, and
+a field that is a list, an interface or a union, or that declares arguments
+(`KEY_FIELDS_SELECT_INVALID_TYPE`, `KEY_FIELDS_HAS_ARGS`). A
+block-string `fields` is accepted. **The protocol fields extend the query root the schema
+declaration names** (`schema { query: RootQuery }`, or `extend schema`), and are exempted from
+coverage under that name; the prelude used to hard-code `extend type Query`.
 
 `relay/` binds the Relay contract: global ids (`base64("Type:id")`, byte for byte what
 graphql-relay-js and graphql-java produce, and **`FromGlobalID` accepts only that**: standard
@@ -187,8 +203,9 @@ every statement of a page lands under a resolver span, on SQLite and PostgreSQL.
 **Review fixes, 2026-10-02.** `ext/otel`: an operation's name is client text, so it is a metric
 attribute only with `WithOperationNameMetrics(true)` and the `operationName` of a request that
 never parsed is never one -- 3 000 distinct names filled the SDK's 2 000-series limit and pushed
-real operations into the overflow series. A subscription event is recognised by the absence of
-the request layer's flag, not by `!span.IsRecording()`, which is false under any instrumented
+real operations into the overflow series. A subscription event is recognised by its operation type, or by the absence of
+the request layer's flag (a subscription opened from a resolver inherits the request's flag, and
+its events renamed the request's span), not by `!span.IsRecording()`, which is false under any instrumented
 caller: events then got no span and renamed the caller's
 (`TestSubscriptionEventsGetTheirOwnSpansUnderACallersSpan`). `ext/throttle`: the refund clamps
 a negative actual cost as the charge already clamped a negative quote. `ext/apq`: an entry is

@@ -17,6 +17,7 @@ Everything a consumer's `go.mod` resolves, whether or not they import it:
 | Phase 2 (engine + codegen) | 9 |
 | Phase 3 (+ subscriptions, WebSocket, SSE) | 10 |
 | **Phase 4 (+ OpenTelemetry, auto-bind)** | **35** |
+| Today (2026-12) | 62 |
 
 Phase 4 added 25 modules. `coder/websocket`, in phase 3, added one. The jump is
 almost entirely two features:
@@ -116,8 +117,9 @@ are the ones named above: every consumer resolves `x/tools` because the root
 `go.mod` requires it, and `gqlc` itself is 9.2 MB with 82 MB peak RSS.
 
 An earlier revision of this file claimed that was fixable inside the root module
-by making the import conditional, since `x/tools` enters through exactly one
-file (`codegen/autobind.go`) and `autoBind` returns nothing but a `*Manifest`.
+by making the import conditional, since `x/tools` then entered through exactly one
+file (`codegen/autobind.go`; `astutil` has since been imported by
+`codegen/scaffold_imports.go` and `codegen/wire_deps.go` too) and `autoBind` returns nothing but a `*Manifest`.
 That is wrong, and the reason is worth keeping. Moving `autoBind` into its own
 package fixes neither number: `gqlc` offers `AutoBind`, so it still links the
 dependency, and the package would still live in the root module, so `go.mod`

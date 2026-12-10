@@ -51,7 +51,11 @@ while their types refer to each other. The CPU, by what recompiled:
 group package's machine code was graphql-go's generic binding functions,
 instantiated again in every package; moving their build-time logic into
 non-generic functions halved it (212 KB to 109 KB for a velox-shaped group,
-bounded by `TestBindingCodeSize`) with request-path benchmarks unchanged.
+bounded by `TestBindingCodeSize`) with request-path benchmarks unchanged. gqlc
+has since stopped writing an empty `graphql.Args[A]()` per field with
+arguments, which `NewSchema` derives anyway: about 940 bytes of instantiated
+code each, -6.6% compile CPU on a group with seven of them (median of 30,
+interleaved; `.claude/rules/codegen.md`).
 What remains of the group packages is the typed closures the executor calls
 without reflection, which is the design.
 

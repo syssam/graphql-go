@@ -4,6 +4,7 @@
 #   scripts/ci-local.sh                 every job CI runs on a push
 #   scripts/ci-local.sh test postgres   only those jobs
 #   scripts/ci-local.sh host            the test job natively, on a copy: this OS's leg
+#   scripts/ci-local.sh test386         the root module built and tested for 32-bit x86
 #   scripts/ci-local.sh flake           not in CI: every module's race suite ten times, shuffled
 #   FUZZTIME=5s scripts/ci-local.sh fuzz
 #
@@ -129,6 +130,8 @@ fi
 # somebody's database.
 pg_url=""
 pg_required=""
+# Set only while a job that needs another architecture runs.
+go_platform=""
 
 # Module and build caches survive between runs, as CI's do; the source never does.
 #
@@ -145,6 +148,7 @@ git -c user.name=ci -c user.email=ci@local commit -qm "the tree under test"
 '
 in_go() { # in_go <log> <script>: run script in a fresh copy of the tree
   docker run --rm --init --name "$run_id-go" --network "$run_id" \
+    ${go_platform:+--platform "$go_platform"} \
     -e GOTOOLCHAIN=local -e FUZZTIME="${FUZZTIME:-30s}" -e BACKOFFICE_POSTGRES="$pg_url" \
     -e BACKOFFICE_REQUIRE_POSTGRES="$pg_required" \
     -v "$work/src.tar:/ci/src.tar:ro" \
@@ -191,6 +195,27 @@ job_host() {
     env -u BACKOFFICE_POSTGRES -u BACKOFFICE_REQUIRE_POSTGRES \
       GOTOOLCHAIN=local bash -euo pipefail -c "$test_steps"
   ) >"$1" 2>&1
+}
+
+# CI's runner is amd64, which runs a 386 binary natively. A Mac's Docker is
+# arm64, which runs neither, so the container is amd64 under emulation, as
+# the runner is; GOARCH=386 then makes the 32-bit build, as it does there.
+# On an arm64 host the container is amd64 under emulation, several times
+# slower than CI's native x86 runner, and three wall-clock tests can fail here
+# only (TestValidationIsBoundedByTheDefaultLimits/fragment_DAG, the SSE
+# slow-reader test, gqlfiber's max-connection-age drain). Every other failure
+# is one CI would show.
+job_test386() {
+  local status=0
+  go_platform=linux/amd64
+  in_go "$1" '
+export GOARCH=386
+go env GOARCH GOHOSTARCH
+go vet ./...
+go test -count=1 ./...
+' || status=$?
+  go_platform=""
+  return "$status"
 }
 
 job_postgres() {
@@ -317,7 +342,7 @@ done
 
 jobs=("$@")
 if [ "${#jobs[@]}" -eq 0 ]; then
-  jobs=(test postgres lint bench vuln fuzz)
+  jobs=(test test386 postgres lint bench vuln fuzz)
   # Linux's leg is the test job; anywhere else this machine has a leg of its own.
   [ "$(uname -s)" = Linux ] || jobs+=(host)
 fi
@@ -326,7 +351,7 @@ fi
 # the script and take that job's logs with it.
 for job in "${jobs[@]}"; do
   if ! declare -F "job_$job" >/dev/null; then
-    echo "ci-local: no job called $job (test postgres lint bench vuln fuzz host flake)" >&2
+    echo "ci-local: no job called $job (test test386 postgres lint bench vuln fuzz host flake)" >&2
     exit 2
   fi
 done

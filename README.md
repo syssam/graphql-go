@@ -18,7 +18,7 @@ straight into a pooled JSON buffer.
 - **Small generated surface.** Bindings are plain calls to generic
   constructors (`Object`, `Field`, `Resolve`, `Input`, `Enum`, `Scalar`).
   Nothing is emitted per field beyond a one-line closure, so a 200-entity
-  schema generates in under a second using 44 MB, where gqlgen needs 31 s and
+  schema generates in under a second using 82 MB (72 MB split), where gqlgen needs 31 s and
   4.6 GB. See [`docs/benchmarks.md`](docs/benchmarks.md) for what this does
   and does not buy at compile time.
 - **Typed output path.** Go types are matched to SDL types once in
@@ -29,9 +29,10 @@ straight into a pooled JSON buffer.
   `@skip`/`@include`, variable and argument coercion, `@oneOf` input objects
   from literals and variables alike, interfaces and unions, introspection
   (including `specifiedByURL`, `isOneOf`, deprecated arguments and directive
-  deprecation) and the GraphQL over HTTP protocol. The gaps that remain are all
-  in the parser rather than the engine; each is tracked with a reproduction and
-  an upstream patch in [`docs/spec-conformance.md`](docs/spec-conformance.md).
+  deprecation) and the GraphQL over HTTP protocol. The one gap that remains, a
+  lone surrogate escape, is in the parser rather than the engine; it is tracked
+  with a reproduction and an upstream patch in
+  [`docs/spec-conformance.md`](docs/spec-conformance.md).
 - **Production behaviour by default.** Saturating query cost, response
   size and error-count limits, panic recovery (DataLoader batches and
   subscription events included), error masking, gRPC-style interceptors, schema directives, CSRF

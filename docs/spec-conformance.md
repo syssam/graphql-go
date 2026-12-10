@@ -5,11 +5,15 @@ and the [working draft](https://spec.graphql.org/draft/) as of draft commit
 `2026-06-04`. Every claim below was produced by running a query against a real
 executor, not by reading code.
 
-Four gaps remain, and every one of them is in the parser — `gqlparser/v2`,
-which the root package is restricted to — rather than in the engine. None can
-be fixed here without forking it. `v2.5.59`, the newest release, narrows the
-first and carries the other three unchanged: re-tested against it on
-2026-10-02 after upgrading from `v2.5.58`. What was checked on the engine side is listed under *Verified
+Four gaps were recorded against `v2.5.59`, all in the parser — `gqlparser/v2`,
+which the root package is restricted to — rather than in the engine.
+Re-tested on 2026-12-10 against `v2.5.64`, the version `go.mod` now names:
+**gaps 2, 3 and 4 are closed upstream, and gap 1 is open**, narrowed as before
+to a lone surrogate. Closing gap 4 in the parser exposed one gap in the engine --
+a deprecated directive could be written and introspected as not deprecated --
+which is closed too (gap 4 below). Each gap has an executable test in
+`spec_claims_test.go`, `TestSpecGap1` to `TestSpecGap4`, which fails when the
+behaviour it records changes. What was checked on the engine side is listed under *Verified
 conformant* below; that section is the extent of the claim, not a statement
 that nothing else could be wrong.
 
@@ -21,11 +25,12 @@ the token limit still validates in 2.3 s, so the budget stays. And its
 it for: every introspection test passes on gqlparser's own rule, so the
 replacement was removed.
 
-Three patches in [`docs/upstream/`](upstream/) close the four gaps — the two
-lexer gaps share one. Each applies to a clean gqlparser checkout and passes
-that project's suite; all three were also verified applied together, in any
-order. They are not applied here — `go.mod` still points at the release — so
-the gaps stay open until they land upstream.
+Three patches in [`docs/upstream/`](upstream/) were written to close the four
+gaps — the two lexer gaps share one. `v2.5.64` ships the behaviour of `0002`
+and `0003` and the braced-escape half of `0001`; what is left of `0001` is the
+lone-surrogate error, and it would have to be rebased onto `v2.5.64`'s
+`readString` before it is submitted. The paragraphs below about applying the
+patches describe them as they were checked, against older releases.
 
 **Re-test the gaps, not just the patches.** The 2026-09-24 re-test nearly
 recorded gap 1 as fixed upstream. The probe's `\uD83D\uDE00` had reached the Go
@@ -54,9 +59,9 @@ straight to `bytes.Buffer.WriteRune`, which turns anything in the surrogate
 range into U+FFFD, so a surrogate pair arrived as two replacement characters.
 `v2.5.59` pairs a leading surrogate with an escaped trailing one. A surrogate
 with no partner is still written as U+FFFD where the specification requires a
-syntax error:
+syntax error, in `v2.5.64` as in `v2.5.59` (`TestSpecGap1LoneSurrogateEscapes`):
 
-| Input | `v2.5.58` | `v2.5.59` | Specification |
+| Input | `v2.5.58` | `v2.5.59` and `v2.5.64` | Specification |
 | --- | --- | --- | --- |
 | a surrogate pair for U+1F600 | two U+FFFD | U+1F600 | U+1F600 |
 | a lone leading surrogate | one U+FFFD | one U+FFFD | syntax error |
@@ -73,32 +78,37 @@ inside a query string literal used to reach the resolver as replacement
 characters. What is left corrupts only input that was already malformed, and
 still reports nothing.
 
-### 2. Variable-width unicode escapes are rejected (September 2025)
+### 2. Variable-width unicode escapes were rejected (September 2025) — closed in `v2.5.64`
 
-The braced form `\u{1F600}` is a syntax error: `Unexpected <Invalid>`.
-`EscapedUnicode :: { HexDigit+ }` is grammar, not an extension, so any client
-emitting it cannot talk to this server.
+Through `v2.5.59` the braced form `\u{1F600}` was a syntax error: `Unexpected
+<Invalid>`, though `EscapedUnicode :: { HexDigit+ }` is grammar, not an
+extension. `v2.5.64` decodes it, and still refuses an empty escape and a value
+outside the Unicode scalar range (`\u{D800}`, `\u{110000}`):
+`TestSpecGap2BracedUnicodeEscapes`.
 
 **Gaps 1 and 2 have a patch, written against `v2.5.58`:**
 [`docs/upstream/0001-gqlparser-unicode-escapes.patch`](upstream/0001-gqlparser-unicode-escapes.patch).
-`v2.5.59` changed the same branch of `readString`, so it has to be rebased
-before it is submitted; that has not been done.
+`v2.5.59` and `v2.5.64` changed the same branch of `readString`, so it has to be
+rebased before it is submitted, and only its lone-surrogate half is still
+needed; that has not been done.
 It rewrites the escape branch of `readString` around a `readEscapedUnicode`
 helper covering both productions, adds seven cases to `lexer_test.yml`, and
 passes the whole gqlparser suite. Applied underneath this repo it makes every
 row of the table above correct and turns a lone surrogate into a parse error.
 
-### 3. Descriptions on executable definitions are rejected (September 2025)
+### 3. Descriptions on executable definitions were rejected (September 2025) — closed in `v2.5.64`
 
 ```graphql
-"Fetch the current user" query Me { me { name } }   # -> Unexpected String
+"Fetch the current user" query Me { me { name } }   # v2.5.59: Unexpected String
 ```
 
 `OperationDefinition : Description? OperationType ...`, and the same for
 `FragmentDefinition`. This is what lets a server hand an agent a described
-operation, so it matters most for MCP-style tooling.
+operation, so it matters most for MCP-style tooling. `v2.5.64` parses and
+executes both, and refuses a description on the shorthand `{ ... }` form:
+`TestSpecGap3ExecutableDescriptions`.
 
-**A patch is ready to submit:**
+**The patch written for it**, now superseded by the release:
 [`docs/upstream/0002-gqlparser-executable-descriptions.patch`](upstream/0002-gqlparser-executable-descriptions.patch).
 It adds `Description` to both AST nodes, parses the optional description ahead
 of each executable definition, emits it from the formatter so documents round
@@ -107,22 +117,26 @@ description slot in the grammar. Six cases in `query_test.yml`, plus a source
 file in the formatter's golden corpus so that dropping a description from the
 output fails a test rather than passing quietly.
 
-### 4. Directives on directive definitions (draft only, not ratified)
+### 4. Directives on directive definitions (draft only, not ratified) — closed in `v2.5.64` and in the engine
 
 Spec PR #1206, merged to the draft on 2026-04-02, adds the
 `DIRECTIVE_DEFINITION` location, directives applied to a directive definition,
-and `DirectiveExtension` (`extend directive @x @y`). gqlparser parses none of
-the three.
+and `DirectiveExtension` (`extend directive @x @y`). Through `v2.5.59`
+gqlparser parsed none of the three. `v2.5.64` parses all three, validates the
+location of a directive applied to a directive definition, and its prelude
+allows `@deprecated` there.
 
 The *introspection* half is implemented here (`patchPrelude` in
 `introspection.go`): `__Directive.isDeprecated` / `deprecationReason`,
 `__Schema.directives(includeDeprecated:)` and
-`__DirectiveLocation.DIRECTIVE_DEFINITION` all exist and answer correctly. They
-report `false` and `null` because no schema can yet contain a deprecated
-directive -- which is exactly what the specification requires of a service with
-none.
+`__DirectiveLocation.DIRECTIVE_DEFINITION` all exist, and since 2026-12-10
+`introDirective.directives` reads the directives gqlparser now records, so
+`directive @old @deprecated(reason: "use @new") on FIELD` introspects as
+`isDeprecated: true` with its reason and is left out of `directives` unless
+`includeDeprecated` is set. `TestSpecGap4DirectivesOnDirectiveDefinitions`
+asserts both, and fails with the old `nil` back.
 
-**A patch is ready to submit:**
+**The patch written for it**, now superseded by the release:
 [`docs/upstream/0003-gqlparser-directives-on-directive-definitions.patch`](upstream/0003-gqlparser-directives-on-directive-definitions.patch).
 It adds the location, parses applied directives on a directive definition and
 the `extend directive` form, applies extensions and validates them (self
@@ -131,10 +145,10 @@ the formatter in grammar order, and brings gqlparser's own prelude up to the
 same revision. Ten cases across `schema_test.yml` in the parser and validator,
 plus a source file in the formatter's golden corpus.
 
-When that lands, `introDirective.directives` in `introspection.go` should
+It has landed, so `introDirective.directives` in `introspection.go` should now
 return `d.def.Directives` instead of `nil`, at which point a deprecated
-directive actually reports as one. Until then the AST has nowhere to hold them
-and the honest answer is the one the code gives.
+directive actually reports as one. That is an engine change and has not been
+made.
 
 ## How the patches were checked
 
@@ -176,7 +190,7 @@ Thirty differences, and reading them is the point:
 | --- | ---: | --- |
 | `includeDeprecated` is `Boolean` here, `Boolean!` in graphql-js 17 | 15 | the deviation recorded below, at five sites |
 | `@deprecated(reason:)` is `String` here, `String!` there | 3 | the same family; the prelude spells it nullable |
-| `@deprecated` is not allowed on `DIRECTIVE_DEFINITION` here | 2 | gap 4 |
+| `@deprecated` is not allowed on `DIRECTIVE_DEFINITION` here | 2 | gap 4; `v2.5.64`'s prelude allows it, not re-run since |
 | `__DirectiveLocation` has `VARIABLE_DEFINITION` where graphql-js 17 splits it into `FRAGMENT_` and `OPERATION_` forms | 4 | graphql-js ahead of the ratified specification: fragment arguments is experimental there |
 | `Float` and `ID` are reported though the schema uses neither | 2 | graphql-js prunes unreachable built-ins; this engine reports all five |
 | `String`'s description is missing a space | 1 | **a defect, fixed** |
