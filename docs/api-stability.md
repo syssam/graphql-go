@@ -80,6 +80,29 @@ is documented rather than designed away.
   `Render(ctx, cfg)` was added beside it for a caller that wants the files
   without a directory. `Verify` stays on `Config`, since it is a step of the
   generate itself.
+- **The pre-v1 batch of 2026-12-10**
+  (`docs/superpowers/plans/2026-12-10-pre-v1-breaking-batch.md`). Every one of
+  these fails at compile time, never at run time, and none changes what goes on
+  the wire:
+  - **`WithMaxConcurrency` is now `WithConcurrentResolvers`.** The old name
+    promised a bound that no field ever waits on. It is also the switch for
+    concurrent resolution, which the new doc says. The old name stays as a
+    `Deprecated:` alias, identical in effect, and is removed before v1.0.
+  - **`gqlfiber.Option` is gone.** `New`, `SSE` and `WS` take `HTTPOption`,
+    `SSEOption` and `WSOption`. An option for several transports returns
+    `RequestOption` (New, SSE), `StreamOption` (SSE, WS) or `CommonOption`
+    (all three). A WebSocket option passed to `New` was accepted and ignored;
+    now it does not compile. A shared `[]gqlfiber.Option` passed to all three
+    has to be split.
+  - **Generated identifiers follow Go's initialisms.** gqlc splits on `_` and
+    on camel-case boundaries and capitalizes initialisms by staticcheck's list:
+    `idIn` becomes `IDIn`, `userUrl` `UserURL`, `userIds` `UserIDs`, and enum
+    `CREATED_AT` becomes `...CreatedAt`. Regenerate, then follow the compiler.
+    Two SDL names that now meet are a generation error, as before.
+  - **Generated `Wire` returns one `graphql.SchemaOption`**, built with
+    `graphql.Options`, so it sits beside other options:
+    `graph.NewSchema(entities, graph.Wire(svcs), extra...)`. A caller that
+    appended to or indexed the old slice no longer compiles.
 
 ## Still expected to change
 

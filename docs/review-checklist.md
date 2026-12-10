@@ -185,7 +185,7 @@ Work through each unchecked item below in priority order (`P0` → `P1` → `P2`
     - *False negatives:* `defer oc.Set(...)` before `oc.Get(...)`; loops where `Set` precedes `Get` lexically; struct literal keys with reordered/omitted fields; interface `MethodExpr` (`Store.Get(oc, "k")`) and post-declaration assignment (`var s Store; s = oc`).
   - **Suggested Fix:** Tighten CFG/branch/scope/defer handling or clearly document the lexical analyzer's bounds and fix the cleanest false positives (mutually exclusive branches, reassigned key vars, distinct local contexts).
 
-- [ ] **[M16] Pre-v1 Public API & Dependency Hygiene Decisions** — **2026-12-10:** Item 2 done without breaking callers (each package and handler copies DefaultCSRFHeaders). Item 3 declined by the owner (Go 1.27 stays). Items 1, 4, 5 are breaking and await the owner.
+- [x] **[M16] Pre-v1 Public API & Dependency Hygiene Decisions** — **2026-12-10:** Item 2 done without breaking callers (DefaultCSRFHeaders copied). Item 3 declined by the owner (Go 1.27 stays). Item 4 done (gqlfiber HTTPOption/SSEOption/WSOption). Item 5 done (WithConcurrentResolvers, deprecated alias). Item 1, the module split, waits for publication per docs/module-layout.md.
   - **Files:** `go.mod`, `context.go:416`, `internal/httpreq/httpreq.go:48`, `transport/gqlhttp/handler.go:32`, `transport/gqlsse/handler.go:38`, `transport/gqlfiber/gqlfiber.go:48`
   - **Items to decide/address before tagging v1.0:**
     1. Execute the planned module split (`docs/module-layout.md`): root `go.mod` currently pulls **62 modules** (`fiber/v3`, `echo/v5`, `otel/sdk`, `x/tools`, `yaml.v3`). Note that `codegen/scaffold_imports.go:14` and `codegen/wire_deps.go:16` also import `x/tools/go/ast/astutil` (not only `autobind.go`).
@@ -245,7 +245,7 @@ Work through each unchecked item below in priority order (`P0` → `P1` → `P2`
   - **Details:** The runtime engine already derives argument decoders automatically from `ResolveArgs`, `FieldArgs`, and `SubscribeArgs`. Emitting `graphql.Args[XArgs]()` for every parameterized field creates redundant generic instantiations across every package, exacerbating the 214s large-schema compile CPU cost documented in `docs/large-schemas.md:50-56`.
   - **Suggested Fix:** Omit `bindArgs` emission whenever the argument struct has no explicit custom options.
 
-- [ ] **[G2] Fix unidiomatic snake_case and initialism naming in generated Go identifiers** — **2026-12-10:** Breaking (renames generated identifiers); awaits the owner.
+- [x] **[G2] Fix unidiomatic snake_case and initialism naming in generated Go identifiers** — **2026-12-10:** Done with the owner's approval: staticcheck initialisms, split on _ and camel case, plurals (IDs); collisions are still a generation error.
   - **Files:** `codegen/ident.go:75-105`, `codegen/emit_model.go:24`, `codegen/emit_bindings.go:53` (observed in `compare/graphqlgo/gen/model/entity000/models.go:16,37`)
   - **Details:** `goIdent` does not split `_` into CamelCase (`CREATED_AT` generates `Entity000OrderFieldCreated_at`) and only normalizes exact `"id"` or trailing `"Id"` (missing leading/mid-word initialisms such as `idIn` -> `IdIn` instead of `IDIn`, `url`, `httpUrl`, `userIds`).
   - **Suggested Fix:** Tokenize identifiers on `_` and camelCase boundaries, normalize Go initialisms (`ID`, `URL`, `HTTP`, `UUID`, `JSON`, etc.) per token, and keep the existing collision checks intact.
@@ -260,7 +260,7 @@ Work through each unchecked item below in priority order (`P0` → `P1` → `P2`
   - **Details:** Currently only `Resolver` methods carry SDL doc comments, leaving generated structs, struct fields, enums, and `*Args` structs undocumented in `gopls` hover tooltips and `pkg.go.dev`.
   - **Suggested Fix:** Emit formatted Go doc comments from SDL type, field, input-field, enum/enum-value, and argument descriptions on generated model and args declarations.
 
-- [ ] **[G5] Have generated `Wire(...)` return a single `graphql.SchemaOption`** — **2026-12-10:** Breaking (Wire's return type); awaits the owner.
+- [x] **[G5] Have generated `Wire(...)` return a single `graphql.SchemaOption`** — **2026-12-10:** Done with the owner's approval: Wire returns one graphql.SchemaOption.
   - **Files:** `codegen/wire.go`, `examples/backoffice/graph/wire.go:27-37`
   - **Details:** `Wire(d ...)` currently returns `[]graphql.SchemaOption`, forcing callers to `append(graph.Wire(svcs), extraOpts...)` instead of passing it directly alongside scalar/schema options.
   - **Suggested Fix:** Emit `func Wire(d ...) graphql.SchemaOption` backed by `graphql.Options(...)` (or add a single-option wrapper) so callers can write `graph.NewSchema(entities, graph.Wire(svcs), ...)`.
@@ -306,7 +306,7 @@ Prioritized architectural, dependency, concurrency, DX, and adoption improvement
   - **Files:** `codegen/`, `coerce.go` / input decoder path
   - **Details:** `graphql-go` is zero-reflection on outputs, while `Input[T]` / `Args[T]` still reflect once per field on decode. Having `gqlc` optionally emit explicit typed input decoders for generated structs removes reflection on hot mutation/filter paths too.
 
-- [ ] **[R6] Upgrade transport and testing ergonomics (`gqlfiber`, `gqltest`, dev playground)** *(Impact: Medium-High)* — **2026-12-10:** gqlfiber option split is breaking; gqltest helper not built.
+- [x] **[R6] Upgrade transport and testing ergonomics (`gqlfiber`, `gqltest`, dev playground)** *(Impact: Medium-High)* — **2026-12-10:** gqlfiber options split per transport, with a compile-fail test. A gqltest helper and dev GraphiQL handler were not built.
   - **Files:** `transport/gqlfiber/gqlfiber.go`, `transport/gqlhttp/`, `docs/tasks/testing-a-server.md`
   - **Details:** Split `gqlfiber.Option` into transport-specific options (`HTTPOption`, `SSEOption`, `WSOption`, matching `gqlhttp`/`gqlsse`/`gqlws`/`gqlecho`), ship a tiny stdlib-only `gqltest` test client helper (wrapping `Execute`, `defer resp.Release()`, variable encoding, and assertions), and consider a zero-dep opt-in dev GraphiQL handler.
 
