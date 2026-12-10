@@ -511,7 +511,7 @@ func (c *compiler) buildField(obj *objectType, g *fieldGroup) *planField {
 	if c.e != nil && c.e.cost != nil && c.e.cost.Actual && !isIntrospection(obj.name, fd.name) {
 		// Held to what the request's 32-bit total can add without the
 		// conversion itself wrapping.
-		pf.costWeight = min(max(c.e.cost.weight(coordinate(obj.name, fd.name)), math.MinInt32), math.MaxInt32)
+		pf.costWeight = min(max(c.e.cost.fieldWeight(fd, true), math.MinInt32), math.MaxInt32)
 	}
 	if c.e != nil && len(c.e.fieldInterceptors) > 0 {
 		pf.exec = c.e.interceptedExec(pf)

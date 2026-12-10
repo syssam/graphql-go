@@ -47,48 +47,56 @@ func (s Spellings) Is(name, canonical string) bool {
 // are that specification's names, whatever they are called. directives is
 // the SDL declaring the federation directives under their canonical names.
 func Read(doc *ast.SchemaDocument, directives string) Spellings {
-	declared := declarations(directives)
-	s := Spellings{renamed: map[string]string{}}
+	var links ast.DirectiveList
 	for _, defs := range []ast.SchemaDefinitionList{doc.Schema, doc.SchemaExtension} {
 		for _, def := range defs {
-			for _, link := range def.Directives.ForNames("link") {
-				url := link.Arguments.ForName("url")
-				if url == nil || url.Value == nil || !strings.HasPrefix(url.Value.Raw, federationSpec) {
+			links = append(links, def.Directives...)
+		}
+	}
+	return ReadLinks(links, directives)
+}
+
+// ReadLinks is Read over the directives already applied to the schema, as a
+// loaded ast.Schema keeps them in SchemaDirectives.
+func ReadLinks(schemaDirectives ast.DirectiveList, directives string) Spellings {
+	declared := declarations(directives)
+	s := Spellings{renamed: map[string]string{}}
+	for _, link := range schemaDirectives.ForNames("link") {
+		url := link.Arguments.ForName("url")
+		if url == nil || url.Value == nil || !strings.HasPrefix(url.Value.Raw, federationSpec) {
+			continue
+		}
+		namespace := federationNamespace
+		if as := link.Arguments.ForName("as"); as != nil && as.Value != nil && as.Value.Raw != "" {
+			namespace = as.Value.Raw
+		}
+		for canonical := range declared {
+			s.renamed[namespace+"__"+canonical] = canonical
+		}
+		imports := link.Arguments.ForName("import")
+		if imports == nil || imports.Value == nil {
+			continue
+		}
+		for _, item := range imports.Value.Children {
+			// A plain string imports a directive under its own name,
+			// which the prelude declares already.
+			if item.Value == nil || item.Value.Kind != ast.ObjectValue {
+				continue
+			}
+			var name, as string
+			for _, f := range item.Value.Children {
+				if f.Value == nil {
 					continue
 				}
-				namespace := federationNamespace
-				if as := link.Arguments.ForName("as"); as != nil && as.Value != nil && as.Value.Raw != "" {
-					namespace = as.Value.Raw
+				switch f.Name {
+				case "name":
+					name = strings.TrimPrefix(f.Value.Raw, "@")
+				case "as":
+					as = strings.TrimPrefix(f.Value.Raw, "@")
 				}
-				for canonical := range declared {
-					s.renamed[namespace+"__"+canonical] = canonical
-				}
-				imports := link.Arguments.ForName("import")
-				if imports == nil || imports.Value == nil {
-					continue
-				}
-				for _, item := range imports.Value.Children {
-					// A plain string imports a directive under its own name,
-					// which the prelude declares already.
-					if item.Value == nil || item.Value.Kind != ast.ObjectValue {
-						continue
-					}
-					var name, as string
-					for _, f := range item.Value.Children {
-						if f.Value == nil {
-							continue
-						}
-						switch f.Name {
-						case "name":
-							name = strings.TrimPrefix(f.Value.Raw, "@")
-						case "as":
-							as = strings.TrimPrefix(f.Value.Raw, "@")
-						}
-					}
-					if _, ok := declared[name]; ok && as != "" && as != name {
-						s.renamed[as] = name
-					}
-				}
+			}
+			if _, ok := declared[name]; ok && as != "" && as != name {
+				s.renamed[as] = name
 			}
 		}
 	}

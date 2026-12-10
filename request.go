@@ -86,8 +86,8 @@ func (r *Response) HasRequestErrors() bool {
 // response or on any error does not marshal. Nothing is written rather than a
 // truncated envelope, so a caller that checks the error can still send
 // something of its own -- but the HTTP transports discover it after the status
-// header is on the wire and can only log, which leaves the client an empty
-// body. See Error.WithExtension.
+// header is on the wire and can only log and send the fixed
+// envelope {"errors":[{"message":"internal system error"}]} instead. See Error.WithExtension.
 func (r *Response) WriteTo(w io.Writer) (int64, error) {
 	head, tail, err := r.envelope()
 	if err != nil {

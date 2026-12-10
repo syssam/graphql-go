@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"math"
 	"testing"
 )
 
@@ -150,5 +151,20 @@ func TestAnOmittedPageSizeIsPricedAtItsDeclaredDefault(t *testing.T) {
 	expectData(t, resp, `{"users":[{"id":"1"}]}`)
 	if len(received) != 1 || received[0] != 500 {
 		t.Fatalf("the resolver received %v, want the declared default 500", received)
+	}
+}
+
+// An int64 page size saturates where int is 32 bits instead of truncating:
+// int(1<<32) is 0 on GOARCH=386, which priced a page of four billion as free.
+// The clamp is checked directly because no CI leg is 32-bit.
+func TestClampCostIntSaturates(t *testing.T) {
+	if got := clampCostInt(1 << 40); got != min(1<<40, math.MaxInt) {
+		t.Errorf("clampCostInt(1<<40) = %d", got)
+	}
+	if got := clampCostInt(math.MinInt64); got != math.MinInt {
+		t.Errorf("clampCostInt(MinInt64) = %d", got)
+	}
+	if got := clampCostInt(7); got != 7 {
+		t.Errorf("clampCostInt(7) = %d", got)
 	}
 }

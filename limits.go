@@ -22,6 +22,28 @@ import (
 // present. __typename is free, and so are __schema and __type with all they
 // select: see WithMaxDepth.
 //
+// The schema can declare the same model with the demand-control directives
+// of Apollo and IBM's cost specification, which the build reads when the SDL
+// declares them (bare, or under a federation @link spelling) and which apply
+// only here, under WithQueryCost:
+//
+//   - @cost(weight:) on a field is its weight, and on an object, scalar or
+//     enum is the weight of every field returning that type that has no
+//     @cost of its own; a field returning an interface or union weighs what
+//     its costliest member declares. An entry in FieldWeight wins over
+//     either. The weight is the field's, charged once, not once per list
+//     element as Apollo's router charges it.
+//   - @listSize(assumedSize:) replaces DefaultListSize for the field, and
+//     slicingArguments replaces ListArguments, largest value still winning.
+//     sizedFields sends the field's page size to the named lists of the type
+//     it returns and to nothing else, whether or not Connections is set.
+//     requireOneSlicingArgument is not enforced: a field with none of its
+//     slicing arguments is priced by assumedSize or DefaultListSize, and
+//     one with several by the largest.
+//
+// @cost on an argument or input field is checked and not priced. A malformed
+// argument to either directive is a NewSchema error.
+//
 // Experimental: what a field means, and its default, may change before v1;
 // adding a field will not break a caller. See docs/api-stability.md.
 type QueryCost struct {
@@ -34,7 +56,7 @@ type QueryCost struct {
 	// Empty means first, last.
 	ListArguments []string
 	// FieldWeight overrides the default weight of 1 for a schema
-	// coordinate such as "Query.search".
+	// coordinate such as "Query.search", and the field's @cost.
 	FieldWeight map[string]int
 	// Report writes extensions.cost on every response, including operations
 	// rejected by Max. Operations refused by WithMaxDepth/WithMaxComplexity
@@ -137,11 +159,16 @@ func (c QueryCost) defaultList() int {
 	return c.DefaultListSize
 }
 
-func (c QueryCost) weight(coord string) int {
+// fieldWeight is FieldWeight's entry for fd, else the field's @cost when sdl,
+// else 1.
+func (c QueryCost) fieldWeight(fd *fieldDef, sdl bool) int {
 	if c.FieldWeight != nil {
-		if w, ok := c.FieldWeight[coord]; ok {
+		if w, ok := c.FieldWeight[coordinate(fd.object.name, fd.name)]; ok {
 			return w
 		}
+	}
+	if sdl && fd.cost != nil && fd.cost.hasWeight {
+		return fd.cost.weight
 	}
 	return 1
 }
@@ -157,7 +184,7 @@ func WithMaxComplexity(n int) ExecutorOption {
 // Zero, the default, means unlimited.
 //
 // __schema and __type count as one level, whatever they select, here and in
-// WithMaxComplexity and QueryCost. These limits are set against an API's own
+// WithMaxComplexity, and cost nothing in QueryCost. These limits are set against an API's own
 // queries, and the introspection query IDEs and client generators send nests
 // its type references seven levels deep, so charging it would lock the tools
 // out of any API that sets them. Introspection is bounded instead by
@@ -360,7 +387,7 @@ func (oc *OperationContext) ensureCost(cfg QueryCost) int {
 	if oc.costOK {
 		return oc.costValue
 	}
-	oc.costValue = queryCostOf(oc.plan.sel, costWalk{vars: oc.Variables, cfg: cfg})
+	oc.costValue = queryCostOf(oc.plan.sel, costWalk{vars: oc.Variables, cfg: cfg, sdl: true})
 	oc.costOK = true
 	return oc.costValue
 }
@@ -378,6 +405,9 @@ type costKey struct {
 type costWalk struct {
 	vars map[string]any
 	cfg  QueryCost
+	// sdl reads @cost and @listSize. It is off for OperationContext.Cost's
+	// fallback, which prices an executor that has no cost model.
+	sdl bool
 	// paid reports that an enclosing connection's page size has already
 	// counted the elements of a list at this level.
 	//
@@ -400,6 +430,14 @@ func (w costWalk) withPaid(paid bool) costWalk {
 	return w
 }
 
+// spec is f's @cost and @listSize when this walk reads them.
+func (w costWalk) spec(f *planField) *fieldCostSpec {
+	if !w.sdl || f.def == nil {
+		return nil
+	}
+	return f.def.cost
+}
+
 func queryCostOf(sel *selectionSet, w costWalk) int {
 	if w.memo == nil {
 		w.memo = make(map[costKey]int)
@@ -415,35 +453,50 @@ func queryCostMemo(sel *selectionSet, w costWalk) int {
 	if n, ok := w.memo[key]; ok {
 		return n
 	}
-	sum := func(fields []*planField) int {
-		n := 0
-		for _, f := range fields {
-			n = costAdd(n, fieldCost(f, w))
-		}
-		return n
-	}
-	n := 0
-	if sel.byType == nil {
-		n = sum(sel.fields)
-	} else {
-		for _, concrete := range sel.byType {
-			n = max(n, sum(concrete.fields))
-		}
-	}
+	n := setCost(sel, w, nil, 0)
 	w.memo[key] = n
 	return n
 }
 
-// fieldCost prices one field. w.paid is what stops first: 200 from
+// setCost sums sel's fields, taking the costliest possible type. A field
+// named in sized is a list whose length is size, the enclosing field's page
+// size under @listSize(sizedFields:); with sized nil every field prices
+// itself.
+func setCost(sel *selectionSet, w costWalk, sized []string, size int) int {
+	sum := func(fields []*planField) int {
+		n := 0
+		for _, f := range fields {
+			s := -1
+			if sized != nil && f.def != nil && slices.Contains(sized, f.def.name) {
+				s = size
+			}
+			n = costAdd(n, fieldCostAs(f, w, s))
+		}
+		return n
+	}
+	if sel.byType == nil {
+		return sum(sel.fields)
+	}
+	n := 0
+	for _, concrete := range sel.byType {
+		n = max(n, sum(concrete.fields))
+	}
+	return n
+}
+
+// fieldCostAs prices one field. w.paid is what stops first: 200 from
 // multiplying with the edges list's own default and pricing a page of 200 as
 // one of 2000: the connection's page size counted those elements already.
-func fieldCost(f *planField, w costWalk) int {
+//
+// size, when not negative, is the list length an enclosing
+// @listSize(sizedFields:) gave f.
+func fieldCostAs(f *planField, w costWalk, size int) int {
 	if f.kind == fieldTypename || (f.def != nil && isIntrospectionRoot(f.def.name)) {
 		return 0
 	}
 	weight := 1
 	if f.def != nil && f.def.object != nil {
-		weight = w.cfg.weight(coordinate(f.def.object.name, f.def.name))
+		weight = w.cfg.fieldWeight(f.def, w.sdl)
 	}
 	// A leaf multiplies nothing, so its multiplier need not be computed.
 	// Working one out means reading arguments off every scalar field in the
@@ -452,8 +505,24 @@ func fieldCost(f *planField, w costWalk) int {
 		return weight
 	}
 
+	// The page size pays for the named lists below and is not this field's
+	// multiplier: the connection's other fields are priced once.
+	if spec := w.spec(f); spec != nil && spec.sized != nil {
+		n, ok := pageArg(f, w)
+		if !ok {
+			n = defaultListSize(f, w)
+		}
+		return costAdd(weight, setCost(f.sub, w.withPaid(false), spec.sized, n))
+	}
+
 	mult, childPaid := 1, false
 	switch isList := f.def != nil && f.def.typ != nil && f.def.typ.Elem != nil; {
+	case isList && size >= 0:
+		// Sized by the connection above, unless it names a page of its own.
+		mult = size
+		if n, ok := pageArg(f, w); ok {
+			mult = n
+		}
 	case isList && w.paid:
 		// Paid for by the connection above, unless it names a page size of
 		// its own: then it is not that connection's edges but a second page,
@@ -487,9 +556,12 @@ func costAdd(a, b int) int {
 	return a + b
 }
 
-// costMul expects m >= 1, which every page size and DefaultListSize is.
+// costMul expects m >= 0: every page size and DefaultListSize is at least
+// 1, and @listSize(assumedSize: 0) is 0.
 func costMul(a, m int) int {
 	switch {
+	case m == 0:
+		return 0
 	case a > 0 && a > math.MaxInt/m:
 		return math.MaxInt
 	case a < 0 && a < math.MinInt/m:
@@ -501,6 +573,14 @@ func costMul(a, m int) int {
 func listMultiplier(f *planField, w costWalk) int {
 	if n, ok := pageArg(f, w); ok {
 		return n
+	}
+	return defaultListSize(f, w)
+}
+
+// defaultListSize is f's @listSize(assumedSize:), else DefaultListSize.
+func defaultListSize(f *planField, w costWalk) int {
+	if spec := w.spec(f); spec != nil && spec.hasAssumed {
+		return spec.assumedSize
 	}
 	return w.cfg.defaultList()
 }
@@ -515,8 +595,12 @@ func pageArg(f *planField, w costWalk) (int, bool) {
 	if f.ast == nil {
 		return 0, false
 	}
+	names := w.cfg.listArgs()
+	if spec := w.spec(f); spec != nil && spec.slicing != nil {
+		names = spec.slicing
+	}
 	best, found := 0, false
-	for _, name := range w.cfg.listArgs() {
+	for _, name := range names {
 		if n, ok := asCostInt(pageValue(f, name, w.vars)); ok && n > 0 && (!found || n > best) {
 			best, found = n, true
 		}
@@ -560,10 +644,10 @@ func asCostInt(v any) (int, bool) {
 	case int32:
 		return int(n), true
 	case int64:
-		return int(n), true
+		return clampCostInt(n), true
 	case json.Number:
 		if i, err := n.Int64(); err == nil {
-			return int(i), true
+			return clampCostInt(i), true
 		}
 		// Int coercion accepts 5e2 and 500.0 (rawInt64), so the price must
 		// too: a page size it cannot read here is priced as DefaultListSize
@@ -582,6 +666,12 @@ func asCostInt(v any) (int, bool) {
 
 // floatCostInt clamps before converting, because converting a float64 beyond
 // the range of int, or NaN, is implementation defined in Go.
+// clampCostInt saturates where int is 32 bits, as floatCostInt does, so a
+// page size of 1<<32 is priced as the largest int and not as zero.
+func clampCostInt(n int64) int {
+	return int(max(min(n, math.MaxInt), math.MinInt))
+}
+
 func floatCostInt(n float64) (int, bool) {
 	switch {
 	case math.IsNaN(n):

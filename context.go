@@ -3,6 +3,8 @@ package graphql
 import (
 	"context"
 	"iter"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -403,8 +405,8 @@ func (s Selection) Fields() iter.Seq[SelectedField] {
 			return
 		}
 		seen := make(map[string]bool)
-		for _, concrete := range s.set.byType {
-			if !emit(concrete.fields, seen) {
+		for _, name := range sortedTypeNames(s.set.byType) {
+			if !emit(s.set.byType[name].fields, seen) {
 				return
 			}
 		}
@@ -504,10 +506,18 @@ func (s Selection) Sub(name string) (Selection, bool) {
 	if s.set.byType == nil {
 		return find(s.set.fields)
 	}
-	for _, concrete := range s.set.byType {
-		if sub, ok := find(concrete.fields); ok {
+	for _, name := range sortedTypeNames(s.set.byType) {
+		if sub, ok := find(s.set.byType[name].fields); ok {
 			return sub, true
 		}
 	}
 	return Selection{}, false
+}
+
+// sortedTypeNames is the order Selection visits an abstract set's concrete
+// types in. Ranging the map gave Fields a different order run to run and let
+// Sub return a different type's subtree for a shared alias; plan compile and
+// the auth shape walk sort the same names for the same reason.
+func sortedTypeNames(byType map[string]*selectionSet) []string {
+	return slices.Sorted(maps.Keys(byType))
 }

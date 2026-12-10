@@ -1086,3 +1086,23 @@ func TestSubscriptionEventArgumentDenyRefusesTheEvent(t *testing.T) {
 		t.Fatalf("stream did not recover once the policy allowed again: %s", errorsJSON(resp.Errors))
 	}
 }
+
+// A null variable inside a literal list is a null element, and a null element
+// says nothing about the key the list lives under: `{and: [$w]}` with w null
+// reported {and, Null: true}, indistinguishable from `{and: null}`, while the
+// literal `[null]` reported only `and`.
+func TestANullVariableInALiteralListIsANullElement(t *testing.T) {
+	for _, tc := range []struct {
+		name, query, arg string
+		want             []string
+	}{
+		{"nested", `query($w: Where) { customers(where: {and: [$w]}) }`, "where", []string{"and"}},
+		{"top level", `query($w: String) { customers(tags: [$w]) }`, "tags", nil},
+	} {
+		types, typ, v := supplied(t, tc.query, "customers", tc.arg)
+		got := render(allInputKeys(t, types, typ, v, map[string]any{"w": nil}))
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: keys = %v, want %v, as the literal [null] gives", tc.name, got, tc.want)
+		}
+	}
+}

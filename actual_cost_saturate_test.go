@@ -13,7 +13,9 @@ func TestActualCostSaturatesInsteadOfWrapping(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSchema: %v", err)
 	}
-	for name, weight := range map[string]int{"sums past int32": 1 << 30, "one weight past int32": math.MaxInt32 + 5} {
+	// On a 32-bit int no weight can be past int32, so there the second case is
+	// one weight at the limit, which three fields still sum past.
+	for name, weight := range map[string]int{"sums past int32": 1 << 30, "one weight past int32": min(math.MaxInt, math.MaxInt32+5)} {
 		t.Run(name, func(t *testing.T) {
 			e := NewExecutor(s, WithQueryCost(QueryCost{Report: true, Actual: true, FieldWeight: map[string]int{"Query.a": weight}}))
 			resp := run(t, e, `{ a x: a y: a }`, "")

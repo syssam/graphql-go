@@ -86,6 +86,10 @@ type fieldDef struct {
 	// computed once in NewSchema so plan compile and RequireAuthCoverage
 	// read the same value; the zero value means nothing is required.
 	requires Requirement
+
+	// cost is what @cost and @listSize say about the field, nil when they
+	// say nothing; read only under WithQueryCost.
+	cost *fieldCostSpec
 }
 
 // wrap replaces the field's executor with wrapper(previous), switching the

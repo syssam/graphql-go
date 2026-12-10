@@ -301,7 +301,7 @@ func rawInt64(raw any, scalar string) (int64, error) {
 			return n, nil
 		}
 		f, err := v.Float64()
-		if err != nil || f != math.Trunc(f) || math.IsInf(f, 0) || math.Abs(f) > math.MaxInt64 {
+		if err != nil || f != math.Trunc(f) || !inInt64(f) {
 			return 0, fmt.Errorf("%s cannot represent non-integer value: %s", scalar, v)
 		}
 		return int64(f), nil
@@ -312,13 +312,20 @@ func rawInt64(raw any, scalar string) (int64, error) {
 	case int32:
 		return int64(v), nil
 	case float64:
-		if v != math.Trunc(v) || math.IsInf(v, 0) || math.IsNaN(v) {
+		if v != math.Trunc(v) || !inInt64(v) {
 			return 0, fmt.Errorf("%s cannot represent non-integer value: %v", scalar, v)
 		}
 		return int64(v), nil
 	}
 	return 0, fmt.Errorf("%s cannot represent non-integer value: %s", scalar, describeRaw(raw))
 }
+
+// inInt64 reports whether int64(f) is exact. The bounds are written as powers
+// of two because float64(math.MaxInt64) rounds up to 2^63, so a comparison
+// against it let 2^63 through, and the conversion is implementation-defined
+// out of range (MaxInt64 on arm64, MinInt64 on amd64). NaN and the
+// infinities fail both comparisons.
+func inInt64(f float64) bool { return f >= -0x1p63 && f < 0x1p63 }
 
 func decodeFloat64(raw any) (float64, error) {
 	switch v := raw.(type) {

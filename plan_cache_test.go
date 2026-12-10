@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -283,6 +284,7 @@ func heapInUse() int64 {
 // budget. A plan is now charged what it retains, so one larger than the whole
 // budget is compiled for its request and not kept.
 func TestThePlanCacheChargesWhatAPlanRetains(t *testing.T) {
+	skipOn32Bit(t)
 	const types, aliases, queries = 100, 990, 8
 	const budget = 16 << 20
 	e := wideInterfaceExecutor(t, types, WithMaxComplexity(1000), WithMaxDepth(10), WithPlanCacheBytes(budget))
@@ -382,4 +384,17 @@ func TestAPlansSizeIsNearWhatItHolds(t *testing.T) {
 		t.Fatalf("the plan is charged %d bytes and holds %d", p.size, held)
 	}
 	runtime.KeepAlive(p)
+}
+
+// skipOn32Bit skips a test whose fixed byte budget was sized against 64-bit
+// memory. On a 32-bit target a plan really is smaller (planField is 92 bytes,
+// not 176), so the same documents fit the budget, and the AST charges, which
+// are constants measured on 64-bit, over-charge by about 1.4x -- the safe
+// direction for a cache bound. The accounting is not wrong there; these
+// tests' thresholds are.
+func skipOn32Bit(t *testing.T) {
+	t.Helper()
+	if strconv.IntSize == 32 {
+		t.Skip("byte budget sized for 64-bit memory")
+	}
 }

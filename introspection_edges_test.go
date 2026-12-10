@@ -11,11 +11,6 @@ import (
 // codegen tool send on connect, so what comes back has to be well formed for
 // shapes the schema author did not think about.
 //
-// introspection.go's other uncovered branch -- the includeDeprecated filter in
-// __schema.directives -- is dead by construction and says so in place twice:
-// gqlparser's AST has nowhere to hang a directive applied to a directive
-// definition, so introDirective.directives() returns nil and nothing is ever
-// filtered. There is no test to write for it and it is not an oversight.
 
 // A wrapper type -- [Row!]! and its inner [Row!] and Row! -- has no definition
 // of its own, so description, and everything else read off a definition, has

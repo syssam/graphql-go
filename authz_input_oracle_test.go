@@ -85,7 +85,11 @@ func (w *inputWalkOracle) ast(t *ast.Type, v *ast.Value, path []string) {
 			elem = t.Elem
 		}
 		for _, c := range v.Children {
-			if c.Value != nil && c.Value.Kind == ast.NullValue {
+			// The one deliberate change since the old walk: a null variable
+			// element is skipped like a null literal one
+			// (TestANullVariableInALiteralListIsANullElement).
+			if c.Value != nil && (c.Value.Kind == ast.NullValue ||
+				c.Value.Kind == ast.Variable && w.vars[c.Value.Raw] == nil) {
 				continue
 			}
 			w.ast(elem, c.Value, path)

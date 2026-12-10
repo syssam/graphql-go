@@ -25,3 +25,11 @@ var ObjectBoundTo func(what, name string, t reflect.Type) any
 // cannot satisfy. It exempts from the check and from nothing else -- a
 // requirement on the field's type guards it as it guards any other.
 var CoverageExempt func(coords ...string) any
+
+// ElementError stands in for one element of a list at an abstract position
+// that failed on its own: the engine reports Err at that element's path and
+// writes null there, and the rest of the list survives. fed's _entities uses
+// it so one representation that fails does not take every entity with it. It
+// is recognised only where a value matched no possible type, so it costs
+// nothing on a value that resolves, and only without a TypeResolver.
+type ElementError struct{ Err error }

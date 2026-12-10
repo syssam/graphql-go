@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/vektah/gqlparser/v2/ast"
+
+	"github.com/syssam/graphql-go/internal/bindhook"
 )
 
 // AbstractOption tunes an Interface or Union binding.
@@ -162,6 +164,9 @@ func (s *Schema) objectForGoType(at *abstractType, t reflect.Type, v any) (*obje
 	case 1:
 		return matches[0], nil
 	case 0:
+		if ee, ok := v.(bindhook.ElementError); ok {
+			return nil, ee.Err
+		}
 		if len(s.goTypes[t]) == 0 {
 			return nil, fmt.Errorf("abstract type %s must resolve to an object type at runtime; Go type %T is not bound", at.name, v)
 		}

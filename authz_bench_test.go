@@ -17,6 +17,11 @@ import (
 // an interleaved benchstat and written down, not one to be discovered later
 // in a log line nobody reads.
 func TestStructSizes(t *testing.T) {
+	// The size classes were chosen on a 64-bit target, which is where the
+	// benchstat behind them ran; on 32 bits every pointer and int halves.
+	if unsafe.Sizeof(uintptr(0)) != 8 {
+		t.Skip("the pinned sizes are for 64-bit targets")
+	}
 	// execState is allocated per request and per concurrent field group. 64
 	// is the 64 class exactly; one more word is 80, a quarter more memory on
 	// the single hottest allocation in the engine.

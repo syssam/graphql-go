@@ -230,7 +230,10 @@ func (w *inputWalk) ast(t *ast.Type, v *ast.Value, p *inputPos) {
 			// A null element is not a position of its own: it says nothing
 			// about the key the list lives under, which is reported (or
 			// not) independently of what the list contains.
-			if c.Value != nil && c.Value.Kind == ast.NullValue {
+			// A variable bound to null is the same element: `[$w]` with w
+			// null must report what `[null]` does.
+			if c.Value != nil && (c.Value.Kind == ast.NullValue ||
+				c.Value.Kind == ast.Variable && w.vars[c.Value.Raw] == nil) {
 				continue
 			}
 			w.ast(elem, c.Value, p)

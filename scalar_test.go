@@ -19,8 +19,16 @@ func TestBuiltinScalarOutput(t *testing.T) {
 	r := newTestRegistry()
 	w := jsonw.New()
 
-	if err := leafWriter[int](t, r, "Int")(w, math.MaxInt32+1, parseType("Int!")); err == nil {
-		t.Fatal("Int above int32 range must fail")
+	// A 32-bit int cannot hold a value past int32; int64 can on every target.
+	over := int64(math.MaxInt32) + 1
+	if math.MaxInt > math.MaxInt32 {
+		if err := leafWriter[int](t, r, "Int")(w, int(over), parseType("Int!")); err == nil {
+			t.Fatal("int above int32 range must fail")
+		}
+	}
+	w.Reset()
+	if err := leafWriter[int64](t, r, "Int")(w, over, parseType("Int!")); err == nil {
+		t.Fatal("int64 above int32 range must fail")
 	}
 	w.Reset()
 	if err := leafWriter[int64](t, r, "Int")(w, math.MinInt32, parseType("Int!")); err != nil || string(w.Bytes()) != "-2147483648" {

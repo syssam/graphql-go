@@ -65,6 +65,7 @@ func TestPlanCacheCountsHitsAndMisses(t *testing.T) {
 // within it. A document larger than the whole budget is never stored, because
 // evicting to make room for it would discard documents that do fit.
 func TestPlanCacheBytesEvictsAndRefusesAnOversizedDocument(t *testing.T) {
+	skipOn32Bit(t)
 	// Room for a couple of small documents and their plans, not for three:
 	// each is about a kilobyte parsed and half that again planned.
 	const budget = 4 << 10

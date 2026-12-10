@@ -569,10 +569,7 @@ func (e *Executor) requestError(ctx context.Context, errs ...*Error) *Response {
 		if p == nil {
 			// A presenter may drop a field error, but not this one: a
 			// response without data has to carry an error saying why.
-			p = Errorf("request refused")
-			if code, ok := err.Extensions["code"]; ok {
-				p = p.WithExtension("code", code)
-			}
+			p = droppedErrorStandIn(err)
 		}
 		resp.Errors = append(resp.Errors, p)
 	}
@@ -580,6 +577,19 @@ func (e *Executor) requestError(ctx context.Context, errs ...*Error) *Response {
 		resp.Errors = append(resp.Errors, errorLimitNotice())
 	}
 	return resp
+}
+
+// droppedErrorStandIn replaces an error a presenter dropped where the
+// response needs one, keeping its code so a client can still tell why the
+// request stopped.
+func droppedErrorStandIn(err error) *Error {
+	p := Errorf("request refused")
+	if gerr, ok := errors.AsType[*Error](err); ok {
+		if code, ok := gerr.Extensions["code"]; ok {
+			p = p.WithExtension("code", code)
+		}
+	}
+	return p
 }
 
 // errorLimitNotice stands in for the errors dropped past WithMaxErrors. It is
@@ -889,7 +899,13 @@ func (st *execState) addFieldError(ctx context.Context, err error, path *pathNod
 func (st *execState) appendError(ctx context.Context, err error, path Path, ord []int32, pos *ast.Position, limited bool) bool {
 	presented := st.e.presenter(ctx, err)
 	if presented == nil {
-		return true
+		if limited {
+			return true
+		}
+		// A presenter may drop a field error, but not one saying why the
+		// request stopped (an oversized response, a timeout): those end
+		// with data null, and dropped, the response carried no reason.
+		presented = droppedErrorStandIn(err)
 	}
 	if presented.Path == nil {
 		presented.Path = path

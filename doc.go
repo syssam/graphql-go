@@ -18,8 +18,8 @@
 // An Executor compiles each operation into an immutable, cached plan and
 // writes the response directly into a pooled JSON buffer. Fields bound with
 // Field are treated as pure data access and run inline; fields bound with
-// Resolve may perform I/O and are scheduled concurrently under a bounded
-// semaphore. The loader package batches I/O across those resolvers in one
+// Resolve may perform I/O and run concurrently, each on its own goroutine;
+// WithMaxConcurrency is a slot budget that Stats reports, never a wait. The loader package batches I/O across those resolvers in one
 // request through WaveCoordinator;
 // WithMaxComplexity, WithMaxDepth and WithQueryCost reject expensive
 // operations before they run.

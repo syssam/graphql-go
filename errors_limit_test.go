@@ -215,3 +215,18 @@ func TestMaxErrorsKeepsWhyTheRequestStopped(t *testing.T) {
 		})
 	}
 }
+
+// A presenter returning nil drops a field error, as ErrorPresenter documents,
+// but not an engine error saying why the request stopped: an oversized
+// response ends with data null, and with that error dropped the response was
+// {"data":null} with no reason. (A timeout a slow field reports through its
+// own error is that field's error, and a presenter may still drop it.)
+func TestANilPresenterKeepsWhyTheRequestStopped(t *testing.T) {
+	_, e := newLimitExecutor(t,
+		WithErrorPresenter(func(context.Context, error) *Error { return nil }),
+		WithMaxResponseBytes(64))
+	resp := run(t, e, `{ a { items { body } } }`, "")
+	if len(resp.Errors) != 1 || resp.Errors[0].Extensions["code"] != CodeResponseTooLarge {
+		t.Errorf("data=%s errors=%s, want one %s", resp.Data, errorsJSON(resp.Errors), CodeResponseTooLarge)
+	}
+}

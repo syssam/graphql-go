@@ -2,14 +2,15 @@ package graphql
 
 import (
 	"fmt"
-	"github.com/syssam/graphql-go/internal/bindhook"
 	"reflect"
 	"slices"
 	"strings"
 
-	"github.com/syssam/graphql-go/internal/sdlprint"
 	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
+
+	"github.com/syssam/graphql-go/internal/bindhook"
+	"github.com/syssam/graphql-go/internal/sdlprint"
 )
 
 // SchemaOption configures a Schema. All binding constructors return one.
@@ -318,6 +319,7 @@ func (b *schemaBuilder) build() *Schema {
 		}
 		b.resolveFields(s, obj, b.objects[name])
 	}
+	b.resolveCostDirectives(s)
 
 	b.endPhase()
 

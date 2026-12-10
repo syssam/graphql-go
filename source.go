@@ -56,12 +56,20 @@ func (s Source) load() ([]*ast.Source, error) {
 	}
 	out := append([]*ast.Source(nil), s.files...)
 	if s.fsys != nil {
+		// Overlapping patterns ("*.graphql", "user.graphql") name a file
+		// twice, and loading it twice redefines every type in it. fed.SubgraphFS
+		// already reads each match once.
+		seen := map[string]bool{}
 		for _, pattern := range s.patterns {
 			matches, err := fs.Glob(s.fsys, pattern)
 			if err != nil {
 				return nil, fmt.Errorf("graphql: glob %q: %w", pattern, err)
 			}
 			for _, name := range matches {
+				if seen[name] {
+					continue
+				}
+				seen[name] = true
 				b, err := fs.ReadFile(s.fsys, name)
 				if err != nil {
 					return nil, fmt.Errorf("graphql: read %s: %w", name, err)

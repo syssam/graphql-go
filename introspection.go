@@ -412,9 +412,8 @@ func (s *introSchema) types() []*introType {
 	return out
 }
 
-// directives returns the schema's directives. gqlparser has no place to hang
-// directives applied to a directive definition, so none is ever deprecated and
-// includeDeprecated cannot yet change the result.
+// directives returns the schema's directives, leaving out deprecated ones
+// unless includeDeprecated is set.
 func (s *introSchema) directives(a includeDeprecatedArgs) []*introDirective {
 	names := make([]string, 0, len(s.s.Directives))
 	for name := range s.s.Directives {
@@ -432,9 +431,9 @@ func (s *introSchema) directives(a includeDeprecatedArgs) []*introDirective {
 	return out
 }
 
-// directives returns the directives applied to this directive definition.
-// gqlparser's AST has no field for them yet, so the list is always empty.
-func (d *introDirective) directives() ast.DirectiveList { return nil }
+// directives returns the directives applied to this directive definition,
+// which gqlparser records from v2.5.64 (`directive @old @deprecated on FIELD`).
+func (d *introDirective) directives() ast.DirectiveList { return d.def.Directives }
 
 func (v *introInputValue) defaultValueString() *string {
 	if v.defaultValue == nil {

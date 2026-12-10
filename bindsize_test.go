@@ -18,12 +18,14 @@ import (
 // import recompiles every one: the code instantiated here was 94% of what each
 // compiled, and 48% of the whole rebuild (docs/large-schemas.md). Moving the
 // build-time logic out of the generic bodies, into non-generic functions
-// compiled once, took it from 212 KB to 109 KB (linux/amd64, go1.27). The
-// bound is 8% over that: moving only the field composition back into
-// newFieldSpec reaches 125 KB and fails. go.mod pins the toolchain, so the
-// number moves only with a Go upgrade; re-measure and rebase it then, as for
-// the allocation baseline.
-const maxBindingCode = 118 << 10
+// compiled once, took it from 212 KB to 109 KB (linux/amd64, go1.27), and
+// gqlc ceasing to write an empty Args[A]() per field with arguments -- the
+// binding is derived from the struct ResolveArgs names -- took the fixture
+// from 109 KB to 104 KB (106 440 bytes). The bound is 8% over that: moving
+// only the field composition back into newFieldSpec added 16 KB and fails.
+// go.mod pins the toolchain, so the number moves only with a Go upgrade;
+// re-measure and rebase it then, as for the allocation baseline.
+const maxBindingCode = 112 << 10
 
 // bindGroupSrc is one velox-shaped group: two enums bound through MarshalGQL
 // (one string-shaped, one a struct holding a func, as an ORM's order field
@@ -175,10 +177,6 @@ func Bindings(r Resolver) graphql.SchemaOption {
 				return r.UpdateItem(ctx, a)
 			}),
 		),
-		graphql.Args[ItemsArgs](),
-		graphql.Args[ChildrenArgs](),
-		graphql.Args[CreateItemArgs](),
-		graphql.Args[UpdateItemArgs](),
 	)
 }
 `

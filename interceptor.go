@@ -170,7 +170,16 @@ func (e *Executor) buildChains() {
 	e.opChain = e.runOperation
 	if e.cost != nil {
 		next := e.opChain
+		// The cost was computed before the interceptors ran, from the
+		// variables the client sent, and an interceptor may replace
+		// oc.Variables: priced on the old map, a rewrite to first: 100000 ran
+		// under a Max of 50. With interceptors it is priced again here, on
+		// the map execution will read.
+		reprice := len(e.opInterceptors) > 0
 		e.opChain = func(ctx context.Context, oc *OperationContext) *Response {
+			if reprice {
+				oc.costOK = false
+			}
 			if err := e.rejectIfOverCost(oc); err != nil {
 				resp := e.requestError(ctx, err)
 				e.attachCost(oc, resp)

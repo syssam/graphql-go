@@ -73,6 +73,12 @@ func subscribeSpec[R any](name string, argsType reflect.Type, opts []FieldSchedu
 			if err != nil {
 				return nil, err
 			}
+			// A nil channel never delivers, so the stream would stay open and
+			// silent until the client gave up; it is a bug in the opener and
+			// is refused as one.
+			if ch == nil {
+				return nil, fmt.Errorf("subscription %s: the source returned a nil channel and no error", coordinate(obj.name, def.Name))
+			}
 			return func(ctx context.Context) (any, bool, error) {
 				select {
 				case v, ok := <-ch:
@@ -123,6 +129,27 @@ func (e *SubscribeError) Unwrap() []error {
 
 func (e *Executor) subscribeError(ctx context.Context, errs ...*Error) error {
 	return &SubscribeError{Response: e.requestError(ctx, errs...)}
+}
+
+// subscribeRawError refuses a subscription with an error that user code
+// returned: the source opener's or an interceptor's. It reaches the presenter
+// as returned, the way a resolver's error does, because wrapping it into a
+// *Error first told MaskingErrorPresenter the message was meant for the
+// client and dropped the error's own code and Unwrap chain. Path and
+// Locations are filled in after presenting, only where the presenter left
+// them empty.
+func (e *Executor) subscribeRawError(ctx context.Context, err error, path Path, pos *ast.Position) error {
+	p := e.presenter(ctx, err)
+	if p == nil {
+		p = droppedErrorStandIn(err)
+	}
+	if p.Path == nil {
+		p.Path = path
+	}
+	if pos != nil && len(p.Locations) == 0 {
+		p.Locations = []Location{{Line: pos.Line, Column: pos.Column}}
+	}
+	return &SubscribeError{Response: &Response{Errors: []*Error{p}}}
 }
 
 // Subscribe runs a subscription operation. It parses, validates and plans the
@@ -201,6 +228,14 @@ func (e *Executor) subscribe(ctx context.Context, req *Request) (<-chan *Respons
 	// successful one would. The handler decodes again from oc.Variables; see
 	// there.
 	open := SubscriptionHandler(func(ctx context.Context, oc *OperationContext) (<-chan *Response, error) {
+		// Priced again for the reason the operation chain is: an interceptor
+		// may have replaced oc.Variables after the check above.
+		if len(e.subInterceptors) > 0 {
+			oc.costOK = false
+			if cerr := e.rejectIfOverCost(oc); cerr != nil {
+				return nil, e.subscribeError(ctx, cerr)
+			}
+		}
 		// Gates opening the source itself, so an unauthorized client never
 		// runs its side effects or learns what it reports. Three things refuse
 		// here: an Authorize error, a Deny recorded for the subscription root
@@ -243,7 +278,7 @@ func (e *Executor) subscribe(ctx context.Context, req *Request) (<-chan *Respons
 		}
 		stream, serr := f.def.subscribe(ctx, args)
 		if serr != nil {
-			return nil, e.subscribeError(ctx, Errorf("%v", serr).WithPath(Path{{Key: f.alias}}))
+			return nil, e.subscribeRawError(ctx, serr, Path{{Key: f.alias}}, f.ast.Position)
 		}
 		out := make(chan *Response)
 		go e.pump(ctx, oc, f, stream, out)
@@ -273,11 +308,7 @@ func (e *Executor) interceptorRefusal(ctx context.Context, err error) error {
 	if _, ok := errors.AsType[*SubscribeError](err); ok {
 		return err
 	}
-	var refusal *Error
-	if !errors.As(err, &refusal) {
-		refusal = &Error{Message: err.Error(), Err: err}
-	}
-	return e.subscribeError(ctx, refusal)
+	return e.subscribeRawError(ctx, err, nil, nil)
 }
 
 // pump drains the source stream, executing the selection once per event.

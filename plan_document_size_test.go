@@ -196,6 +196,7 @@ fragment Person on User {
 // within a third of the heap it is measured to hold, and so never short of
 // it by half.
 func TestADocumentsChargeIsNearWhatItHolds(t *testing.T) {
+	skipOn32Bit(t)
 	if raceEnabled {
 		t.Skip("-race changes what an allocation costs")
 	}

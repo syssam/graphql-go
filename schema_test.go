@@ -94,6 +94,23 @@ func TestSDLFS(t *testing.T) {
 	}
 }
 
+// Overlapping patterns name a file twice; it is read once, or every type in
+// it is defined twice and the schema does not load.
+func TestSDLFSReadsAFileMatchedTwiceOnce(t *testing.T) {
+	fsys := fstest.MapFS{
+		"query.graphql": {Data: []byte(`type Query { a: A }`)},
+		"a.graphql":     {Data: []byte(`type A { id: ID! }`)},
+	}
+	type A struct{ ID string }
+	_, err := NewSchema(SDLFS(fsys, "*.graphql", "a.graphql"),
+		Object[Root]("Query", Field("a", func(Root) *A { return nil })),
+		Object[A]("A", Field("id", func(a *A) string { return a.ID })),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // SDLBytes is what a caller holding an embed.FS file or a read schema reaches
 // for, and nothing here had ever called it.
 func TestSDLBytes(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/vektah/gqlparser/v2/ast"
 
@@ -318,7 +319,13 @@ func describeJSON(v any) string {
 	}
 	const limit = 200
 	if len(b) > limit {
-		return string(b[:limit]) + "..."
+		// Cut on a rune boundary: half a rune made the error message, and the
+		// response carrying it, invalid UTF-8.
+		cut := limit
+		for cut > 0 && !utf8.RuneStart(b[cut]) {
+			cut--
+		}
+		return string(b[:cut]) + "..."
 	}
 	return string(b)
 }

@@ -173,3 +173,42 @@ func TestSeqAbstractListMatchesSlice(t *testing.T) {
 		t.Fatalf("seq union list = %s, want %s", got, want)
 	}
 }
+
+type mismatchPet interface{ isMismatchPet() }
+type mismatchDog struct{ Name string }
+type mismatchCat struct{ Name string }
+
+func (*mismatchDog) isMismatchPet() {}
+func (*mismatchCat) isMismatchPet() {}
+
+// A TypeResolver that names a type the value is not is a field error at the
+// abstract position. Before, every field of the named type asserted its
+// parent and panicked, and a selection of only __typename answered the wrong
+// name with no error at all.
+func TestATypeResolverNamingTheWrongGoTypeIsAFieldError(t *testing.T) {
+	s, err := NewSchema(SDL(`
+		interface Pet { name: String! }
+		type Dog implements Pet { name: String! }
+		type Cat implements Pet { name: String! }
+		type Query { pet: Pet }
+	`),
+		Interface[mismatchPet]("Pet", TypeResolver(func(mismatchPet) string { return "Dog" })),
+		Object[mismatchDog]("Dog", Field("name", func(d *mismatchDog) string { return d.Name })),
+		Object[mismatchCat]("Cat", Field("name", func(c *mismatchCat) string { return c.Name })),
+		Query(Field("pet", func(Root) mismatchPet { return &mismatchCat{Name: "Tom"} })),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewExecutor(s)
+	for _, q := range []string{`{ pet { __typename } }`, `{ pet { name } }`} {
+		resp := run(t, e, q, "")
+		if string(resp.Data) != `{"pet":null}` || len(resp.Errors) != 1 {
+			t.Errorf("%s: data=%s errors=%s, want a null pet and one error", q, resp.Data, errorsJSON(resp.Errors))
+			continue
+		}
+		if got := resp.Errors[0]; got.Path.String() != "pet" || got.Extensions["code"] == CodeInternal {
+			t.Errorf("%s: error %s, want a field error at pet that is not a recovered panic", q, errorsJSON(resp.Errors))
+		}
+	}
+}

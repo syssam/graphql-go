@@ -120,3 +120,51 @@ func TestSelectionWalkIsLinearInTheMergedTree(t *testing.T) {
 	}
 	t.Logf("visits=%d for depth=%d width=%d (ceiling %d)", visits, depth, width, ceiling)
 }
+
+type orderPet interface{ isOrderPet() }
+type orderDog struct{}
+type orderCat struct{}
+
+func (*orderDog) isOrderPet() {}
+func (*orderCat) isOrderPet() {}
+
+// On an abstract selection, Fields and Sub visit the concrete types in name
+// order. They ranged a map, so Fields came out in a different order run to
+// run, and for an alias two types share, Sub returned Cat's subtree on some
+// requests and Dog's on others. Each of the 32 runs has even odds of
+// catching the map order.
+func TestSelectionOnAnAbstractTypeIsInTypeNameOrder(t *testing.T) {
+	var fields, sub []string
+	s, err := NewSchema(SDL(`
+		interface Pet { id: ID! }
+		type Dog implements Pet { id: ID! barks: Boolean! mate: Dog }
+		type Cat implements Pet { id: ID! lives: Int! mate: Cat }
+		type Query { pet: Pet }
+	`),
+		Interface[orderPet]("Pet"),
+		Object[orderDog]("Dog", Field("id", func(*orderDog) ID { return "d" }),
+			Field("barks", func(*orderDog) bool { return true }), Field("mate", func(*orderDog) *orderDog { return nil })),
+		Object[orderCat]("Cat", Field("id", func(*orderCat) ID { return "c" }),
+			Field("lives", func(*orderCat) int { return 9 }), Field("mate", func(*orderCat) *orderCat { return nil })),
+		Query(Resolve("pet", func(ctx context.Context, _ Root) (orderPet, error) {
+			sel := SelectionFrom(ctx)
+			fields = append(fields, strings.Join(sel.Collect(func(f SelectedField) string { return f.Alias }), ","))
+			if m, ok := sel.Sub("mate"); ok {
+				sub = append(sub, strings.Join(m.Collect(func(f SelectedField) string { return f.Name }), ","))
+			}
+			return &orderDog{}, nil
+		})),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewExecutor(s)
+	for range 32 {
+		run(t, e, `{ pet { ... on Dog { barks mate { barks } } ... on Cat { lives mate { lives } } } }`, "")
+	}
+	for i := range fields {
+		if fields[i] != "lives,mate,barks" || sub[i] != "lives" {
+			t.Fatalf("run %d: Fields = %s, Sub(mate) = %s; want lives,mate,barks and Cat's lives", i, fields[i], sub[i])
+		}
+	}
+}

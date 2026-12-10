@@ -3,6 +3,7 @@ package graphql
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"reflect"
 	"runtime/debug"
@@ -361,7 +362,11 @@ func (s *Schema) concreteValue(at *abstractType, v any) (obj *objectType, ptr an
 	case obj.shapes.elem:
 		return obj, obj.shapes.toPtr(v), false, nil
 	}
-	return obj, v, false, nil
+	// Only a TypeResolver can name a type the value is not: every field of
+	// obj asserts its parent to obj's Go type, so a *Cat named "Dog" panicked
+	// in each selected field, and a selection of only __typename answered
+	// "Dog" with no error at all.
+	return nil, nil, false, fmt.Errorf("abstract type %s resolved to %s, whose Go type is %s, but the value is %T", at.name, obj.name, obj.shapes.elem, v)
 }
 
 // elementObject resolves one value to its concrete object type and pointer,
@@ -468,13 +473,28 @@ func instanceAct(outs []Outcome, i int) action {
 // that slice header onto the heap on every call of the enclosing function,
 // whether or not the list is ever drained -- measured as +1 alloc/op on
 // BenchmarkFieldPathBare, which writes no concurrent list at all.
-func drainList(v any, shape *valueShape) []any {
-	var elems []any
-	shape.traverse(v, func(_ int, e any) bool {
-		elems = append(elems, e)
+//
+// ok is false when ctx ended during the drain, and the caller fails the list:
+// a lazy source was pulled to its end after cancellation, 100 000 elements
+// for a request cancelled at the tenth. The check runs every 64 elements, so
+// a slice pays almost nothing for it.
+//
+// The two results live in one captured struct: captured separately, each
+// escaped on its own and the drain cost an allocation more.
+func drainList(ctx context.Context, v any, shape *valueShape) ([]any, bool) {
+	var d struct {
+		elems   []any
+		stopped bool
+	}
+	shape.traverse(v, func(i int, e any) bool {
+		if i&63 == 63 && ctx.Err() != nil {
+			d.stopped = true
+			return false
+		}
+		d.elems = append(d.elems, e)
 		return true
 	})
-	return elems
+	return d.elems, !d.stopped
 }
 
 // writeList writes list elements, nulling failed nullable elements and
@@ -529,7 +549,11 @@ func (st *execState) writeList(ctx context.Context, w *jsonw.Writer, v any, t *a
 }
 
 func (st *execState) writeListGuarded(ctx context.Context, w *jsonw.Writer, v any, t *ast.Type, shape *valueShape, f *planField, path *pathNode) bool {
-	drained := drainList(v, shape)
+	drained, ok := drainList(ctx, v, shape)
+	if !ok {
+		st.recordCancellation(ctx, ctx.Err())
+		return false
+	}
 	outs, aerr := st.instanceOutcomes(ctx, f, shape, drained)
 	if aerr != nil {
 		st.addFieldError(ctx, aerr, path, f.ast.Position)
@@ -679,6 +703,15 @@ func (g *taskGroup) wait() {
 	}
 }
 
+// reportTask makes a concurrent task report what it wrote before it returns.
+// Every checkpoint sits before a field's value, so a task whose last field
+// was a resolver wrote that value after its last report, and the root writer
+// counts a sub-writer only through what it reported. Unreported, a list of
+// one-resolver elements passed the limit unseen until finishData, after every
+// element had resolved (TestAConcurrentTaskReportsItsBytesBeforeReturning).
+// Siblings that start after the report fail at their first checkpoint.
+func reportTask(sub *jsonw.Writer) { sub.OverLimit() }
+
 // writeFieldsConcurrent executes schedulable fields on the worker budget,
 // each into its own buffer, then splices the results in selection order.
 // Pure fields are written inline during the splice.
@@ -708,6 +741,7 @@ func (st *execState) writeFieldsConcurrent(ctx context.Context, w *jsonw.Writer,
 			sub := jsonw.Get()
 			sub.ShareLimit(w)
 			ok := st.writeFieldValue(ctx, sub, obj, f, parent, path, int32(i))
+			reportTask(sub)
 			results[i] = taskResult{buf: sub, ok: ok}
 		})
 	}
@@ -760,7 +794,11 @@ func (st *execState) writeFieldsConcurrent(ctx context.Context, w *jsonw.Writer,
 // elements come back with it so the caller can write them without traversing
 // the value again, which a single-pass iter.Seq would answer with nothing.
 func (st *execState) writeListConcurrentPlain(ctx context.Context, w *jsonw.Writer, v any, t *ast.Type, shape *valueShape, f *planField, path *pathNode) (ok, handled bool, drained []any) {
-	elems := drainList(v, shape)
+	elems, drainedAll := drainList(ctx, v, shape)
+	if !drainedAll {
+		st.recordCancellation(ctx, ctx.Err())
+		return false, true, nil
+	}
 	if len(elems) < 2 {
 		return false, false, elems
 	}
@@ -783,6 +821,7 @@ func (st *execState) writeListConcurrentPlain(ctx context.Context, w *jsonw.Writ
 			sub := jsonw.Get()
 			sub.ShareLimit(w)
 			okElem := st.writeValue(ctx, sub, e, t.Elem, shape.elem, f, &pathNode{parent: path, index: i, isIndex: true})
+			reportTask(sub)
 			results[i] = taskResult{buf: sub, ok: okElem}
 		})
 	}
@@ -867,6 +906,7 @@ func (st *execState) writeListConcurrent(ctx context.Context, w *jsonw.Writer, t
 			default:
 				okElem = st.writeComposite(ctx, sub, elems[i], t.Elem, shape.elem, f, elemPath, false)
 			}
+			reportTask(sub)
 			results[j] = taskResult{buf: sub, ok: okElem}
 		})
 	}
