@@ -385,30 +385,35 @@ transport/gqlfiber: const StatusTooManyInitRequests = gqlwsproto.StatusTooManyIn
 transport/gqlfiber: const StatusUnauthorized = gqlwsproto.StatusUnauthorized -> const StatusUnauthorized = 4401
 transport/gqlfiber: const Subprotocol = gqlwsproto.Subprotocol -> const Subprotocol = "graphql-transport-ws"
 transport/gqlfiber: func ConnFrom(ctx context.Context) UpgradeConn
-transport/gqlfiber: func New(exec *graphql.Executor, opts ...Option) fiber.Handler
-transport/gqlfiber: func SSE(exec *graphql.Executor, opts ...Option) fiber.Handler
-transport/gqlfiber: func WS(exec *graphql.Executor, opts ...Option) fiber.Handler
-transport/gqlfiber: func WithBatching(maxEntries int) Option
-transport/gqlfiber: func WithCSRFPrevention(enabled bool, headers ...string) Option
-transport/gqlfiber: func WithDrain(d *drain.Drain) Option
-transport/gqlfiber: func WithInitTimeout(d time.Duration) Option
-transport/gqlfiber: func WithInsecureSkipOriginCheck() Option
-transport/gqlfiber: func WithKeepAlive(d time.Duration) Option
-transport/gqlfiber: func WithLogger(l *slog.Logger) Option
-transport/gqlfiber: func WithMaxBodyBytes(n int64) Option
-transport/gqlfiber: func WithMaxConnectionAge(age, grace time.Duration) Option
-transport/gqlfiber: func WithMaxConnectionIdle(d time.Duration) Option
-transport/gqlfiber: func WithMaxStreamAge(d time.Duration) Option
-transport/gqlfiber: func WithMaxSubscriptions(n int) Option
-transport/gqlfiber: func WithOnConnect(fn ConnectFunc) Option
-transport/gqlfiber: func WithOriginPatterns(patterns ...string) Option
-transport/gqlfiber: func WithPersistedQueries(cache apq.Cache) Option
-transport/gqlfiber: func WithPingInterval(d time.Duration) Option
-transport/gqlfiber: func WithReadLimit(n int64) Option
-transport/gqlfiber: func WithWriteTimeout(d time.Duration) Option
+transport/gqlfiber: func New(exec *graphql.Executor, opts ...HTTPOption) fiber.Handler
+transport/gqlfiber: func SSE(exec *graphql.Executor, opts ...SSEOption) fiber.Handler
+transport/gqlfiber: func WS(exec *graphql.Executor, opts ...WSOption) fiber.Handler
+transport/gqlfiber: func WithBatching(maxEntries int) HTTPOption
+transport/gqlfiber: func WithCSRFPrevention(enabled bool, headers ...string) RequestOption
+transport/gqlfiber: func WithDrain(d *drain.Drain) StreamOption
+transport/gqlfiber: func WithInitTimeout(d time.Duration) WSOption
+transport/gqlfiber: func WithInsecureSkipOriginCheck() WSOption
+transport/gqlfiber: func WithKeepAlive(d time.Duration) SSEOption
+transport/gqlfiber: func WithLogger(l *slog.Logger) CommonOption
+transport/gqlfiber: func WithMaxBodyBytes(n int64) RequestOption
+transport/gqlfiber: func WithMaxConnectionAge(age, grace time.Duration) WSOption
+transport/gqlfiber: func WithMaxConnectionIdle(d time.Duration) WSOption
+transport/gqlfiber: func WithMaxStreamAge(d time.Duration) SSEOption
+transport/gqlfiber: func WithMaxSubscriptions(n int) WSOption
+transport/gqlfiber: func WithOnConnect(fn ConnectFunc) WSOption
+transport/gqlfiber: func WithOriginPatterns(patterns ...string) WSOption
+transport/gqlfiber: func WithPersistedQueries(cache apq.Cache) CommonOption
+transport/gqlfiber: func WithPingInterval(d time.Duration) WSOption
+transport/gqlfiber: func WithReadLimit(n int64) WSOption
+transport/gqlfiber: func WithWriteTimeout(d time.Duration) StreamOption
+transport/gqlfiber: type CommonOption struct { }
 transport/gqlfiber: type ConnectFunc = gqlwsproto.ConnectFunc
-transport/gqlfiber: type Option func(*config)
+transport/gqlfiber: type HTTPOption interface{ applyHTTP(*config) }
+transport/gqlfiber: type RequestOption struct { }
+transport/gqlfiber: type SSEOption interface{ applySSE(*config) }
+transport/gqlfiber: type StreamOption struct { }
 transport/gqlfiber: type UpgradeConn interface { Headers(key string, defaultValue ...string) string Cookies(key string, defaultValue ...string) string Query(key string, defaultValue ...string) string Params(key string, defaultValue ...string) string Locals(key string, value ...any) any IP() string }
+transport/gqlfiber: type WSOption interface{ applyWS(*config) }
 transport/gqlfiber: var DefaultCSRFHeaders = slices.Clone(httpreq.DefaultCSRFHeaders)
 transport/gqlhttp: const MediaTypeGraphQLResponse = httpreq.MediaTypeGraphQLResponse -> const MediaTypeGraphQLResponse = "application/graphql-response+json"
 transport/gqlhttp: const MediaTypeJSON = httpreq.MediaTypeJSON -> const MediaTypeJSON = "application/json"

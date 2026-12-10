@@ -176,8 +176,17 @@ func startFiberEquiv(t *testing.T, app *fiber.App) string {
 // case in this file would then be comparing gqlfiber against Fiber's router
 // instead of against gqlhttp.Handler.ServeHTTP. Echo is registered the same
 // way, through e.Any, for the same reason.
-func newEquivServers(t *testing.T, httpOpts []gqlhttp.Option, sseOpts []gqlsse.Option, fiberOpts []gqlfiber.Option) map[string]string {
+//
+// fiberOpts go to gqlfiber.New, and each one that is also an SSEOption to
+// gqlfiber.SSE, as one gqlhttp list goes to gqlhttp and gqlecho.
+func newEquivServers(t *testing.T, httpOpts []gqlhttp.Option, sseOpts []gqlsse.Option, fiberOpts []gqlfiber.HTTPOption) map[string]string {
 	t.Helper()
+	var fiberSSEOpts []gqlfiber.SSEOption
+	for _, o := range fiberOpts {
+		if so, ok := o.(gqlfiber.SSEOption); ok {
+			fiberSSEOpts = append(fiberSSEOpts, so)
+		}
+	}
 
 	httpSrv := httptest.NewServer(gqlhttp.New(newEquivExecutor(t), httpOpts...))
 	t.Cleanup(httpSrv.Close)
@@ -200,7 +209,7 @@ func newEquivServers(t *testing.T, httpOpts []gqlhttp.Option, sseOpts []gqlsse.O
 	fiberURL := startFiberEquiv(t, app)
 
 	appSSE := fiber.New()
-	appSSE.All("/graphql", gqlfiber.SSE(newEquivExecutor(t), fiberOpts...))
+	appSSE.All("/graphql", gqlfiber.SSE(newEquivExecutor(t), fiberSSEOpts...))
 	fiberSSEURL := startFiberEquiv(t, appSSE)
 
 	return map[string]string{
@@ -303,7 +312,7 @@ func TestEquivalence(t *testing.T) {
 		servers := newEquivServers(t,
 			[]gqlhttp.Option{gqlhttp.WithMaxBodyBytes(16)},
 			[]gqlsse.Option{gqlsse.WithMaxBodyBytes(16)},
-			[]gqlfiber.Option{gqlfiber.WithMaxBodyBytes(16)},
+			[]gqlfiber.HTTPOption{gqlfiber.WithMaxBodyBytes(16)},
 		)
 		body := `{"query":"` + strings.Repeat("x", 200) + `"}`
 		const want = `{"errors":[{"message":"request body exceeds 16 bytes."}]}`
@@ -429,7 +438,7 @@ func TestEquivalence(t *testing.T) {
 		assertMissingQuery(t, newEquivServers(t,
 			[]gqlhttp.Option{gqlhttp.WithPersistedQueries(apq.NewCache(10))},
 			[]gqlsse.Option{gqlsse.WithPersistedQueries(apq.NewCache(10))},
-			[]gqlfiber.Option{gqlfiber.WithPersistedQueries(apq.NewCache(10))},
+			[]gqlfiber.HTTPOption{gqlfiber.WithPersistedQueries(apq.NewCache(10))},
 		))
 	})
 
@@ -530,7 +539,7 @@ func TestEquivalence(t *testing.T) {
 		servers := newEquivServers(t,
 			[]gqlhttp.Option{gqlhttp.WithPersistedQueries(apq.NewCache(10))},
 			[]gqlsse.Option{gqlsse.WithPersistedQueries(apq.NewCache(10))},
-			[]gqlfiber.Option{gqlfiber.WithPersistedQueries(apq.NewCache(10))},
+			[]gqlfiber.HTTPOption{gqlfiber.WithPersistedQueries(apq.NewCache(10))},
 		)
 		ext := url.QueryEscape(`{"persistedQuery":{"version":1,"sha256Hash":"` +
 			apq.Hash(`{ hello }`) + `"}}`)
@@ -555,7 +564,7 @@ func TestEquivalence(t *testing.T) {
 		servers := newEquivServers(t,
 			[]gqlhttp.Option{gqlhttp.WithPersistedQueries(apq.NewCache(10))},
 			[]gqlsse.Option{gqlsse.WithPersistedQueries(apq.NewCache(10))},
-			[]gqlfiber.Option{gqlfiber.WithPersistedQueries(apq.NewCache(10))},
+			[]gqlfiber.HTTPOption{gqlfiber.WithPersistedQueries(apq.NewCache(10))},
 		)
 		ext := url.QueryEscape(`{"persistedQuery":{"version":1,"sha256Hash":"` +
 			apq.Hash(`{ hello }`) + `"}}`)
@@ -577,7 +586,7 @@ func TestEquivalence(t *testing.T) {
 		servers := newEquivServers(t,
 			[]gqlhttp.Option{gqlhttp.WithPersistedQueries(store)},
 			[]gqlsse.Option{gqlsse.WithPersistedQueries(store)},
-			[]gqlfiber.Option{gqlfiber.WithPersistedQueries(store)},
+			[]gqlfiber.HTTPOption{gqlfiber.WithPersistedQueries(store)},
 		)
 		// The query text is what a safelist refuses. An unknown hash alone is
 		// refused with the same code, but by the id lookup, before the text is
@@ -601,7 +610,7 @@ func TestEquivalence(t *testing.T) {
 		servers := newEquivServers(t,
 			[]gqlhttp.Option{gqlhttp.WithPersistedQueries(store)},
 			[]gqlsse.Option{gqlsse.WithPersistedQueries(store)},
-			[]gqlfiber.Option{gqlfiber.WithPersistedQueries(store)},
+			[]gqlfiber.HTTPOption{gqlfiber.WithPersistedQueries(store)},
 		)
 		ext := url.QueryEscape(`{"persistedQuery":{"version":1,"sha256Hash":"hello-v1"}}`)
 		assertEqualAcross(t, servers, httpFamily, http.MethodGet, "/graphql?extensions="+ext,
@@ -623,7 +632,7 @@ func TestEquivalence(t *testing.T) {
 		safelist := newEquivServers(t,
 			[]gqlhttp.Option{gqlhttp.WithPersistedQueries(store)},
 			[]gqlsse.Option{gqlsse.WithPersistedQueries(store)},
-			[]gqlfiber.Option{gqlfiber.WithPersistedQueries(store)},
+			[]gqlfiber.HTTPOption{gqlfiber.WithPersistedQueries(store)},
 		)
 		assertEqualAcross(t, safelist, sseFamily, http.MethodGet,
 			"/graphql?query="+url.QueryEscape(`{ hello }`)+"&extensions="+ext, preflight, "",
@@ -633,7 +642,7 @@ func TestEquivalence(t *testing.T) {
 		cache := newEquivServers(t,
 			[]gqlhttp.Option{gqlhttp.WithPersistedQueries(apq.NewCache(10))},
 			[]gqlsse.Option{gqlsse.WithPersistedQueries(apq.NewCache(10))},
-			[]gqlfiber.Option{gqlfiber.WithPersistedQueries(apq.NewCache(10))},
+			[]gqlfiber.HTTPOption{gqlfiber.WithPersistedQueries(apq.NewCache(10))},
 		)
 		assertEqualAcross(t, cache, sseFamily, http.MethodGet, "/graphql?extensions="+ext, preflight, "",
 			http.StatusOK,

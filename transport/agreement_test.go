@@ -137,7 +137,7 @@ func TestBatchingHandlersAgree(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			servers := newEquivServers(t,
-				[]gqlhttp.Option{gqlhttp.WithBatching(2)}, nil, []gqlfiber.Option{gqlfiber.WithBatching(2)})
+				[]gqlhttp.Option{gqlhttp.WithBatching(2)}, nil, []gqlfiber.HTTPOption{gqlfiber.WithBatching(2)})
 			agree(t, servers, httpFamily, http.MethodPost, "/graphql", json, tc.body)
 		})
 	}

@@ -12,7 +12,7 @@ import (
 
 // do routes one request through an app serving GraphQL on every method at
 // /graphql, and returns the status and the trimmed body.
-func do(t *testing.T, req *http.Request, opts ...Option) (int, string) {
+func do(t *testing.T, req *http.Request, opts ...HTTPOption) (int, string) {
 	t.Helper()
 	app := fiber.New()
 	app.All("/graphql", New(newTestExecutor(t), opts...))

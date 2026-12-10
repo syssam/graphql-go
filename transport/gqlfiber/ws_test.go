@@ -37,7 +37,7 @@ type wsClient struct {
 func wsURL(base string) string { return "ws" + strings.TrimPrefix(base, "http") }
 
 // dialWS starts an app serving WS at /graphql and connects to it.
-func dialWS(t *testing.T, exec *graphql.Executor, opts ...Option) *wsClient {
+func dialWS(t *testing.T, exec *graphql.Executor, opts ...WSOption) *wsClient {
 	t.Helper()
 	app := fiber.New()
 	app.Get("/graphql", WS(exec, opts...))
@@ -315,7 +315,7 @@ func TestWSRejectsMissingSubprotocol(t *testing.T) {
 	}
 }
 
-func originDial(t *testing.T, base, origin string, opts ...Option) error {
+func originDial(t *testing.T, base, origin string, opts ...WSOption) error {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -330,7 +330,7 @@ func originDial(t *testing.T, base, origin string, opts ...Option) error {
 }
 
 func TestWSOriginCheck(t *testing.T) {
-	newApp := func(opts ...Option) string {
+	newApp := func(opts ...WSOption) string {
 		app := fiber.New()
 		app.Get("/graphql", WS(newTestExecutor(t), opts...))
 		return startFiber(t, app) + "/graphql"

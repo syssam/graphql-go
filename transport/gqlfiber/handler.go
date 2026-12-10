@@ -32,8 +32,8 @@ type handler struct {
 // New creates a Fiber handler executing requests with exec. It serves GET and
 // POST; register it on both, or with App.All so that a rejected method is
 // answered by this handler rather than by Fiber's router.
-func New(exec *graphql.Executor, opts ...Option) fiber.Handler {
-	h := &handler{exec: exec, config: newConfig(opts...)}
+func New(exec *graphql.Executor, opts ...HTTPOption) fiber.Handler {
+	h := &handler{exec: exec, config: newConfig(HTTPOption.applyHTTP, opts)}
 	return h.serve
 }
 

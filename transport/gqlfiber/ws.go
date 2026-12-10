@@ -188,8 +188,8 @@ func (s *fastSocket) Close(code int, reason string) error {
 // answers pings late or not at all; the consequence is that a connection
 // whose peer vanished without closing its socket is held until the next
 // server write fails, which on an idle connection is the next ping.
-func WS(exec *graphql.Executor, opts ...Option) fiber.Handler {
-	cfg := newConfig(opts...)
+func WS(exec *graphql.Executor, opts ...WSOption) fiber.Handler {
+	cfg := newConfig(WSOption.applyWS, opts)
 	warnBadOriginPatterns(cfg)
 
 	upgrade := websocket.New(func(conn *websocket.Conn) {

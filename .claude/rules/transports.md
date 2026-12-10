@@ -171,6 +171,18 @@ branch for branch — keep it a mirror; divergence there is a security divergenc
 had a test, and `gqlws` with the check off by default passed its own suite, `gqlmux`'s and
 `gqlecho`'s.
 
+**`gqlfiber` has one option type per constructor** (`HTTPOption`, `SSEOption`, `WSOption`), each
+closed by one unexported method, so an option a handler would ignore does not compile there, as
+with `gqlhttp`/`gqlsse`/`gqlws`. Which transports an option claims is decided by what each
+handler reads from `config`: `RequestOption` (`New`+`SSE`: `WithMaxBodyBytes`,
+`WithCSRFPrevention`), `StreamOption` (`SSE`+`WS`: `WithWriteTimeout`, `WithDrain` — the plain
+handler reads neither), `CommonOption` (all three: `WithPersistedQueries`, `WithLogger`); the
+rest return the one interface they apply to. A new option or a new `config` read must keep
+that mapping true. The compiler refusing a mismatch is only observable from outside the
+package, so `option_compile_test.go` builds a consumer module in a temp dir (with a control
+package passing every option to every transport it claims, so a broken module setup cannot
+pass for a type error) and uses `go build -gcflags=-e`, since `go vet` stops at the first error.
+
 **Long-lived connections are drained by `transport/drain`, not by the servers.** `net/http`'s
 `Shutdown` says so in as many words ("does not attempt to close nor wait for hijacked
 connections such as WebSockets"), and an SSE stream is an active request that never ends, so

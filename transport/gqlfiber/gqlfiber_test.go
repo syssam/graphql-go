@@ -10,7 +10,9 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
+	"github.com/syssam/graphql-go/ext/apq"
 	"github.com/syssam/graphql-go/internal/httpreq"
+	"github.com/syssam/graphql-go/transport/drain"
 )
 
 type ctxKey struct{}
@@ -57,7 +59,7 @@ func TestRequestContextCancelsAndInheritsValues(t *testing.T) {
 }
 
 func TestDefaultConfig(t *testing.T) {
-	cfg := newConfig()
+	cfg := newConfig(HTTPOption.applyHTTP, nil)
 	if cfg.maxBody != 1<<20 {
 		t.Errorf("maxBody = %d, want 1 MiB", cfg.maxBody)
 	}
@@ -96,26 +98,84 @@ func TestDefaultConfig(t *testing.T) {
 	}
 }
 
+// Each option reaches the config through every transport whose option type
+// it satisfies; which transports those are is pinned at compile time by the
+// declared types below and by TestAMismatchedOptionDoesNotCompile.
 func TestOptionsOverrideDefaults(t *testing.T) {
 	logger := slog.New(slog.DiscardHandler)
-	cfg := newConfig(
+	onConnect := func(ctx context.Context, _ []byte) (context.Context, error) { return ctx, nil }
+	cache := apq.NewCache(1)
+	d := drain.New()
+
+	httpCfg := newConfig(HTTPOption.applyHTTP, []HTTPOption{
 		WithMaxBodyBytes(7),
 		WithBatching(3),
 		WithCSRFPrevention(false, "X-Only"),
+		WithPersistedQueries(cache),
+		WithLogger(logger),
+	})
+	sseCfg := newConfig(SSEOption.applySSE, []SSEOption{
+		WithMaxBodyBytes(7),
+		WithCSRFPrevention(false, "X-Only"),
+		WithPersistedQueries(cache),
+		WithLogger(logger),
 		WithKeepAlive(time.Second),
-		WithInitTimeout(2*time.Second),
-		WithPingInterval(3*time.Second),
+		WithMaxStreamAge(time.Minute),
+		WithWriteTimeout(6 * time.Second),
+		WithDrain(d),
+	})
+	wsCfg := newConfig(WSOption.applyWS, []WSOption{
+		WithPersistedQueries(cache),
+		WithLogger(logger),
+		WithWriteTimeout(6 * time.Second),
+		WithDrain(d),
+		WithInitTimeout(2 * time.Second),
+		WithPingInterval(3 * time.Second),
 		WithMaxSubscriptions(4),
 		WithReadLimit(5),
-		WithOnConnect(func(ctx context.Context, _ []byte) (context.Context, error) { return ctx, nil }),
-		WithLogger(logger),
-	)
-	if cfg.maxBody != 7 || cfg.batchMax != 3 || cfg.csrf || cfg.keepAlive != time.Second ||
-		cfg.initTimeout != 2*time.Second || cfg.pingInterval != 3*time.Second ||
-		cfg.maxSubs != 4 || cfg.readLimit != 5 || cfg.onConnect == nil || cfg.logger != logger {
-		t.Errorf("config = %+v, want every option applied", cfg)
+		WithOriginPatterns("example.com"),
+		WithInsecureSkipOriginCheck(),
+		WithOnConnect(onConnect),
+		WithMaxConnectionAge(time.Hour, time.Minute),
+		WithMaxConnectionIdle(8 * time.Second),
+	})
+
+	for name, cfg := range map[string]*config{"New": httpCfg, "SSE": sseCfg} {
+		if cfg.maxBody != 7 || cfg.csrf || len(cfg.csrfHeaders) != 1 || cfg.csrfHeaders[0] != "X-Only" {
+			t.Errorf("%s: maxBody %d, csrf %v %v; want 7, false [X-Only]", name, cfg.maxBody, cfg.csrf, cfg.csrfHeaders)
+		}
 	}
-	if len(cfg.csrfHeaders) != 1 || cfg.csrfHeaders[0] != "X-Only" {
-		t.Errorf("csrfHeaders = %v, want [X-Only]", cfg.csrfHeaders)
+	for name, cfg := range map[string]*config{"New": httpCfg, "SSE": sseCfg, "WS": wsCfg} {
+		if cfg.apq != cache || cfg.logger != logger {
+			t.Errorf("%s: apq or logger not applied", name)
+		}
 	}
+	for name, cfg := range map[string]*config{"SSE": sseCfg, "WS": wsCfg} {
+		if cfg.writeTimeout != 6*time.Second || cfg.drain != d {
+			t.Errorf("%s: writeTimeout %v, drain %p; want 6s, %p", name, cfg.writeTimeout, cfg.drain, d)
+		}
+	}
+	if httpCfg.batchMax != 3 {
+		t.Errorf("New: batchMax = %d, want 3", httpCfg.batchMax)
+	}
+	if sseCfg.keepAlive != time.Second || sseCfg.maxStreamAge != time.Minute {
+		t.Errorf("SSE: keepAlive %v, maxStreamAge %v; want 1s, 1m", sseCfg.keepAlive, sseCfg.maxStreamAge)
+	}
+	if wsCfg.initTimeout != 2*time.Second || wsCfg.pingInterval != 3*time.Second ||
+		wsCfg.maxSubs != 4 || wsCfg.readLimit != 5 || wsCfg.onConnect == nil ||
+		len(wsCfg.originPatterns) != 1 || !wsCfg.insecureSkipOrigin ||
+		wsCfg.maxAge != time.Hour || wsCfg.maxAgeGrace != time.Minute || wsCfg.maxIdle != 8*time.Second {
+		t.Errorf("WS: config = %+v, want every WebSocket option applied", wsCfg)
+	}
+}
+
+// A zero shared option is the only kind a caller can write by hand.
+func TestAZeroSharedOptionDoesNothing(t *testing.T) {
+	want := newConfig(HTTPOption.applyHTTP, nil)
+	got := newConfig(HTTPOption.applyHTTP, []HTTPOption{RequestOption{}, CommonOption{}})
+	if got.maxBody != want.maxBody || got.csrf != want.csrf || got.logger != want.logger {
+		t.Errorf("a zero option changed the config: %+v", got)
+	}
+	_ = newConfig(SSEOption.applySSE, []SSEOption{RequestOption{}, StreamOption{}, CommonOption{}})
+	_ = newConfig(WSOption.applyWS, []WSOption{StreamOption{}, CommonOption{}})
 }

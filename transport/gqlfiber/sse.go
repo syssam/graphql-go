@@ -39,8 +39,8 @@ type sseHandler struct {
 // to say that write is the keep-alive tick, which makes WithKeepAlive the
 // interval at which a vanished client is noticed; with keep-alive disabled an
 // idle subscription is held until its source ends on its own.
-func SSE(exec *graphql.Executor, opts ...Option) fiber.Handler {
-	h := &sseHandler{exec: exec, config: newConfig(opts...)}
+func SSE(exec *graphql.Executor, opts ...SSEOption) fiber.Handler {
+	h := &sseHandler{exec: exec, config: newConfig(SSEOption.applySSE, opts)}
 	// Zero means disabled here as it does on gqlsse, rather than being
 	// clamped to a floor: one option name must not mean two things across
 	// transports. But on Fiber it costs the only liveness check there is, so

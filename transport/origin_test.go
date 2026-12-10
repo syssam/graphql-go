@@ -33,7 +33,7 @@ type originCase struct {
 func originDrivers(t *testing.T, patterns []string, skip bool) map[string]string {
 	t.Helper()
 	var wsOpts []gqlws.Option
-	var fiberOpts []gqlfiber.Option
+	var fiberOpts []gqlfiber.WSOption
 	if patterns != nil {
 		wsOpts = append(wsOpts, gqlws.WithOriginPatterns(patterns...))
 		fiberOpts = append(fiberOpts, gqlfiber.WithOriginPatterns(patterns...))
