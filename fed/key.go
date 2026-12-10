@@ -3,6 +3,7 @@ package fed
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/parser"
@@ -99,6 +100,19 @@ func checkFieldSet(types map[string]*ast.Definition, owner, typeName string, sel
 			return fmt.Errorf("fed: @key on %s passes an argument to %s.%s, which a field set may not contain", owner, typeName, f.Name)
 		case len(f.Directives) > 0:
 			return fmt.Errorf("fed: @key on %s applies @%s to %s.%s, which a field set may not contain", owner, f.Directives[0].Name, typeName, f.Name)
+		}
+		// What composition refuses about the field itself, whatever the
+		// selection says: a list, an interface or a union is not a key
+		// (KEY_FIELDS_SELECT_INVALID_TYPE), and a field that declares
+		// arguments cannot be one either (KEY_FIELDS_HAS_ARGS).
+		switch {
+		case fd.Type.Elem != nil:
+			return fmt.Errorf("fed: @key on %s selects %s.%s, a list, which a key may not contain", owner, typeName, f.Name)
+		case len(fd.Arguments) > 0:
+			return fmt.Errorf("fed: @key on %s selects %s.%s, which declares arguments, which a key may not contain", owner, typeName, f.Name)
+		}
+		if inner, ok := types[fd.Type.Name()]; ok && (inner.Kind == ast.Interface || inner.Kind == ast.Union) {
+			return fmt.Errorf("fed: @key on %s selects %s.%s, of %s type %s, which a key may not contain", owner, typeName, f.Name, strings.ToLower(string(inner.Kind)), inner.Name)
 		}
 		if len(f.SelectionSet) > 0 {
 			if err := checkFieldSet(types, owner, fd.Type.Name(), f.SelectionSet); err != nil {

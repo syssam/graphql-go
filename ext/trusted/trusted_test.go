@@ -63,10 +63,34 @@ func TestIDsAreMatchedExactly(t *testing.T) {
 	}
 }
 
-func TestUnknownIDIsNotFound(t *testing.T) {
+// An unknown id against a safelist is a refusal, not the APQ handshake.
+// It was PersistedQueryNotFound, which IsRetryHandshake and every APQ client
+// read as "send the text", and the text is then refused as not in the list:
+// a wasted round trip that ends in the refusal it could have started with.
+func TestUnknownIDIsNotInList(t *testing.T) {
 	req := &graphql.Request{Extensions: persisted(apq.Hash(`{ other }`))}
-	if got := codeOf(t, apq.Resolve(newStore(), req)); got != apq.CodeNotFound {
-		t.Fatalf("code = %q, want %q", got, apq.CodeNotFound)
+	resp := apq.Resolve(newStore(), req)
+	if got := codeOf(t, resp); got != apq.CodeNotInList {
+		t.Fatalf("code = %q, want %q", got, apq.CodeNotInList)
+	}
+	if apq.IsRetryHandshake(resp) {
+		t.Fatal("an unknown id invites a retry the safelist will refuse")
+	}
+}
+
+// A manifest entry with an empty id or an empty body is a generator bug:
+// an empty id can never be sent (an empty sha256Hash is refused before
+// lookup), and an empty body would resolve a registered id to no query.
+func TestLoadManifestRefusesEmptyEntries(t *testing.T) {
+	for name, src := range map[string]string{
+		"apollo empty id":   `{"operations":[{"id":"","body":"{ a }"}]}`,
+		"apollo empty body": `{"operations":[{"id":"x","body":""}]}`,
+		"flat empty id":     `{"":"{ a }"}`,
+		"flat empty body":   `{"x":""}`,
+	} {
+		if _, err := trusted.LoadManifest(strings.NewReader(src)); err == nil {
+			t.Errorf("%s: LoadManifest accepted it", name)
+		}
 	}
 }
 
@@ -97,8 +121,8 @@ func TestRefusedDocumentIsNotLearned(t *testing.T) {
 	const evil = `{ hello } # sneak`
 	apq.Resolve(s, &graphql.Request{Query: evil, Extensions: persisted(apq.Hash(evil))})
 	req := &graphql.Request{Extensions: persisted(apq.Hash(evil))}
-	if got := codeOf(t, apq.Resolve(s, req)); got != apq.CodeNotFound {
-		t.Fatalf("code = %q, want %q — the store learned a document", got, apq.CodeNotFound)
+	if got := codeOf(t, apq.Resolve(s, req)); got != apq.CodeNotInList {
+		t.Fatalf("code = %q, want %q — the store learned a document", got, apq.CodeNotInList)
 	}
 }
 

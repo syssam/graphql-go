@@ -7,6 +7,7 @@
 // to it afterwards depends on how far the query got:
 //
 //   - Throttled, or quoted above MaximumAvailable: nothing is taken.
+//   - Panicked below the limiter: the whole quote is returned.
 //   - Refused before it ran -- the response is a request error with no data,
 //     as the cost, depth and complexity limits, an Authorizer error and a
 //     later interceptor's refusal all are: the whole quote is returned.
@@ -52,6 +53,7 @@ type Config struct {
 	// largest single query that can ever run.
 	MaximumAvailable int
 	// RestoreRate is points added per second, capped at MaximumAvailable.
+	// A negative rate is taken as zero.
 	RestoreRate float64
 	// Key identifies the caller whose bucket to charge — a shop, an API
 	// token, a tenant. Requests whose key is empty share one bucket.
@@ -84,6 +86,10 @@ func New(cfg Config) graphql.ExecutorOption {
 	}
 	if cfg.MaxBuckets <= 0 {
 		cfg.MaxBuckets = defaultMaxBuckets
+	}
+	// A negative rate would drain a bucket as time passed (NaN poisons it).
+	if !(cfg.RestoreRate >= 0) {
+		cfg.RestoreRate = 0
 	}
 	t := &limiter{cfg: cfg, index: make(map[string]*list.Element), order: list.New()}
 	return graphql.WithOperationInterceptor(graphql.OperationInterceptorFunc(t.intercept))
@@ -130,7 +136,17 @@ func (t *limiter) intercept(ctx context.Context, oc *graphql.OperationContext, n
 		return resp
 	}
 
+	// The executor recovers a panic above every interceptor, so a request
+	// whose chain panics fails with nothing resolved, like a refusal: return
+	// the quote. Not recovering lets the panic carry on unchanged.
+	ran := false
+	defer func() {
+		if !ran && quoted > 0 {
+			t.refund(key, float64(quoted))
+		}
+	}()
 	resp := next(ctx, oc)
+	ran = true
 
 	// Shopify charges what the query really cost and returns the rest. The
 	// quote has to guess how long every list is; the actual figure counted
@@ -173,10 +189,15 @@ func (t *limiter) refund(key string, n float64) float64 {
 	return b.available
 }
 
-// peek restores and reports without charging.
+// peek restores and reports without charging. A key with no bucket is full,
+// and reporting so must not create one: the caller is being refused, and
+// tracking it would evict a caller that is not.
 func (t *limiter) peek(key string) float64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if _, ok := t.index[key]; !ok {
+		return float64(t.cfg.MaximumAvailable)
+	}
 	return t.bucketLocked(key).available
 }
 
@@ -191,7 +212,11 @@ func (t *limiter) bucketLocked(key string) *bucket {
 		if elapsed := now.Sub(b.last).Seconds(); elapsed > 0 {
 			b.available = math.Min(b.available+elapsed*t.cfg.RestoreRate, float64(t.cfg.MaximumAvailable))
 		}
-		b.last = now
+		// A clock stepping backwards must not move last back with it, or the
+		// step forward again refills for time already credited.
+		if now.After(b.last) {
+			b.last = now
+		}
 		return b
 	}
 	b := &bucket{key: key, available: float64(t.cfg.MaximumAvailable), last: now}

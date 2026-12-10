@@ -61,6 +61,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/vektah/gqlparser/v2/ast"
+
 	"github.com/syssam/graphql-go"
 )
 
@@ -275,7 +277,15 @@ func (c *config) interceptOperation(ctx context.Context, oc *graphql.OperationCo
 	// span of ours to rename and needs one of its own. The flag that layer
 	// leaves in the context is what says so. Whether a span is recording does
 	// not: under an instrumented caller one always is, and it is the caller's.
+	//
+	// A subscription event is its own operation even when the flag is there:
+	// a subscription opened from inside a request inherits that request's
+	// context, and its events would otherwise rename the request's span and
+	// mark its metrics recorded.
 	flag, viaRequest := ctx.Value(recordedKey{}).(*bool)
+	if oc.Operation.Operation == ast.Subscription {
+		viaRequest = false
+	}
 	own := !viaRequest
 	if own {
 		var sub trace.Span

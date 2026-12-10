@@ -35,7 +35,7 @@ func Batch[K comparable, V any](name string, fn loader.BatchFunc[K, V], opts ...
 	tracer := batchTracer(opts)
 	return func(ctx context.Context, keys []K) (map[K]V, error) {
 		ctx, span := startBatch(ctx, tracer, name, len(keys))
-		defer span.End()
+		defer endBatch(span)
 		out, err := fn(ctx, keys)
 		if err != nil {
 			span.RecordError(err)
@@ -52,7 +52,7 @@ func MappedBatch[K comparable, V any](name string, fn loader.MappedBatchFunc[K, 
 	tracer := batchTracer(opts)
 	return func(ctx context.Context, keys []K) (map[K]V, map[K]error, error) {
 		ctx, span := startBatch(ctx, tracer, name, len(keys))
-		defer span.End()
+		defer endBatch(span)
 		out, keyErrs, err := fn(ctx, keys)
 		if err != nil {
 			span.RecordError(err)
@@ -80,4 +80,17 @@ func startBatch(ctx context.Context, tracer trace.Tracer, name string, keys int)
 	return tracer.Start(ctx, "loader "+name,
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(AttrLoaderKeys.Int(keys)))
+}
+
+// endBatch ends a flush's span, marking it failed if the batch function is
+// panicking: the loader recovers above this wrapper and fails every waiting
+// load, so a span that ended clean would show a healthy batch under a
+// failed request. The panic carries on to the loader's recovery unchanged.
+func endBatch(span trace.Span) {
+	if r := recover(); r != nil {
+		recordPanic(span)
+		span.End()
+		panic(r)
+	}
+	span.End()
 }

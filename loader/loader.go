@@ -49,8 +49,9 @@ import (
 )
 
 // BatchFunc loads many keys in one call. The returned map may omit keys;
-// those Loads receive the zero value and a nil error (not found). A non-nil
-// error fails every waiter in that batch and is not cached.
+// those Loads receive the zero value and a nil error (not found), which is
+// cached for the request as a found value is. A non-nil error fails every
+// waiter in that batch and is not cached.
 //
 // Keys are unique. The function is called from a single goroutine per batch,
 // and the chunks WithMaxBatchSize splits a flush into are called one after the
@@ -122,7 +123,8 @@ type config struct {
 	cache    bool
 }
 
-// WithoutCache disables the per-request memoization of successful loads.
+// WithoutCache disables the per-request memoization of successful loads,
+// not-found answers included.
 func WithoutCache() Option {
 	return func(c *config) { c.cache = false }
 }
@@ -349,11 +351,13 @@ const (
 )
 
 type requestScope[K comparable, V any] struct {
-	loader    *Loader[K, V]
-	waves     *graphql.WaveCoordinator
-	mu        sync.Mutex
+	loader *Loader[K, V]
+	waves  *graphql.WaveCoordinator
+	mu     sync.Mutex
+	// cache holds every key answered without an error, an omitted one as
+	// its zero value: not found is an answer, and asking again in the same
+	// request gets the same one.
 	cache     map[K]V
-	cached    map[K]struct{}
 	pending   []K
 	waiters   map[K][]*waiter[V]
 	scheduled atomic.Bool
@@ -364,7 +368,6 @@ func (s *requestScope[K, V]) init(l *Loader[K, V], w *graphql.WaveCoordinator, c
 	s.waves = w
 	if cache {
 		s.cache = make(map[K]V)
-		s.cached = make(map[K]struct{})
 	}
 	s.waiters = make(map[K][]*waiter[V])
 }
@@ -375,7 +378,6 @@ func (s *requestScope[K, V]) prime(key K, value V) {
 	}
 	s.mu.Lock()
 	s.cache[key] = value
-	s.cached[key] = struct{}{}
 	s.mu.Unlock()
 }
 
@@ -385,7 +387,6 @@ func (s *requestScope[K, V]) clear(key K) {
 	}
 	s.mu.Lock()
 	delete(s.cache, key)
-	delete(s.cached, key)
 	s.mu.Unlock()
 }
 
@@ -397,11 +398,9 @@ func (s *requestScope[K, V]) load(ctx context.Context, keys []K) ([]V, error) {
 
 	s.mu.Lock()
 	for i, key := range keys {
-		if s.cached != nil {
-			if _, ok := s.cached[key]; ok {
-				out[i] = s.cache[key]
-				continue
-			}
+		if v, ok := s.cache[key]; ok {
+			out[i] = v
+			continue
 		}
 		if park == nil && s.waves != nil {
 			park = new(atomic.Int32)
@@ -515,14 +514,11 @@ func (b *batch[K, V]) run() {
 			case keyErrs[k] != nil:
 				r.err = keyErrs[k]
 			default:
-				if v, ok := got[k]; ok {
-					r.val = v
-					if s.cached != nil {
-						s.mu.Lock()
-						s.cache[k] = v
-						s.cached[k] = struct{}{}
-						s.mu.Unlock()
-					}
+				r.val = got[k]
+				if s.cache != nil {
+					s.mu.Lock()
+					s.cache[k] = r.val
+					s.mu.Unlock()
 				}
 			}
 		}

@@ -37,24 +37,30 @@ directive @link(url: String!, as: String, for: String, import: [String]) repeata
 // about these: they are not in the author's text. Marking them @public
 // worked only in a subgraph that declared that directive for fields, so they
 // are exempted from the check instead (bindings), which lifts nothing: a
-// requirement on the Query type still guards them, as it guards any root
+// requirement on the query root still guards them, as it guards any root
 // field, and that is how a subgraph keeps _entities to its router.
-var protocolFields = []string{"Query._service", "Query._entities", "_Service.sdl"}
+func protocolFields(queryRoot string) []string {
+	return []string{queryRoot + "._service", queryRoot + "._entities", "_Service.sdl"}
+}
 
 // prelude returns Directives, the types the protocol fields use, and the
 // machinery that depends on which types are entities. A subgraph with none
 // declares neither _Entity nor _entities: an empty union is not a valid type,
 // and _entities returning it would be a field the router must never call.
-func prelude(entityNames []string) string {
+//
+// queryRoot is the query root the author's schema declaration names: the
+// protocol fields extend that type, since a "schema { query: RootQuery }"
+// subgraph has no Query for them to land on.
+func prelude(entityNames []string, queryRoot string) string {
 	var b strings.Builder
 	b.WriteString("\nscalar _Any\n\ntype _Service {\n  sdl: String!\n}\n")
 	b.WriteString(Directives)
 	if len(entityNames) == 0 {
-		b.WriteString("\nextend type Query {\n  _service: _Service!\n}\n")
+		b.WriteString("\nextend type " + queryRoot + " {\n  _service: _Service!\n}\n")
 		return b.String()
 	}
 	b.WriteString("\nunion _Entity = ")
 	b.WriteString(strings.Join(entityNames, " | "))
-	b.WriteString("\n\nextend type Query {\n  _service: _Service!\n  _entities(representations: [_Any!]!): [_Entity]!\n}\n")
+	b.WriteString("\n\nextend type " + queryRoot + " {\n  _service: _Service!\n  _entities(representations: [_Any!]!): [_Entity]!\n}\n")
 	return b.String()
 }

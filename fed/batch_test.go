@@ -3,6 +3,7 @@ package fed_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -49,11 +50,11 @@ func TestBatchResolverIsCalledOncePerType(t *testing.T) {
 	}
 }
 
-// With two batched types failing, the error the client sees is the one for
-// the type that appears first in the request. The batches are gathered in a
-// map, and reporting in its iteration order made the same request answer
-// with either error from one run to the next.
-func TestTheFirstBatchInTheRequestIsTheOneWhoseErrorIsReported(t *testing.T) {
+// A failing batch fails each of its own representations, at its own index,
+// and a batch of another type is untouched. The errors come out in document
+// order, so two failing batches report the same way every run, whatever order
+// the batches were gathered in.
+func TestEachFailingBatchFailsOnlyItsOwnRepresentations(t *testing.T) {
 	e := newSubgraph(t,
 		fed.BatchResolver("User", func(context.Context, []fed.Representation) ([]*user, error) {
 			return nil, errors.New("users are down")
@@ -62,18 +63,15 @@ func TestTheFirstBatchInTheRequestIsTheOneWhoseErrorIsReported(t *testing.T) {
 			return nil, errors.New("products are down")
 		}),
 	)
-	// Go randomizes map iteration per range, so a regression is a coin toss
-	// on each attempt: fifty of them cannot all land the right way.
 	for range 50 {
 		resp := entities(t, e,
-			`[{"__typename":"Product","sku":"abc"},{"__typename":"User","id":"1"}]`, `... on User { id }`)
-		if len(resp.Errors) != 1 || !strings.Contains(resp.Errors[0].Message, "products are down") {
-			t.Fatalf("errors = %v, want the Product batch's, which the request names first", resp.Errors)
+			`[{"__typename":"Product","sku":"abc"},{"__typename":"User","id":"1"},{"__typename":"Product","sku":"def"}]`,
+			`... on User { id }`)
+		if got := fmt.Sprint(resp.Errors); got != "[_entities[0]: products are down _entities[1]: users are down _entities[2]: products are down]" {
+			t.Fatalf("errors = %s", got)
 		}
-		resp = entities(t, e,
-			`[{"__typename":"User","id":"1"},{"__typename":"Product","sku":"abc"}]`, `... on User { id }`)
-		if len(resp.Errors) != 1 || !strings.Contains(resp.Errors[0].Message, "users are down") {
-			t.Fatalf("errors = %v, want the User batch's, which the request names first", resp.Errors)
+		if got := string(resp.Data); got != `{"_entities":[null,null,null]}` {
+			t.Fatalf("data = %s", got)
 		}
 	}
 }
@@ -86,20 +84,24 @@ func TestBatchResolverMustAnswerEveryRepresentation(t *testing.T) {
 		fed.Resolver("Product", resolveProduct),
 	)
 	resp := entities(t, e, `[{"__typename":"User","id":"1"},{"__typename":"User","id":"2"}]`, `... on User { id }`)
-	if len(resp.Errors) != 1 || !strings.Contains(resp.Errors[0].Message, "returned 1 results for 2 representations") {
-		t.Fatalf("errors = %v", resp.Errors)
+	if len(resp.Errors) != 2 || !strings.Contains(resp.Errors[0].Message, "returned 1 results for 2 representations") {
+		t.Fatalf("errors = %v, want one per representation of the batch", resp.Errors)
 	}
 }
 
-func TestBatchResolverErrorFailsTheField(t *testing.T) {
+func TestABatchResolverErrorLeavesOtherEntityTypesAlone(t *testing.T) {
 	e := newSubgraph(t,
 		fed.BatchResolver("User", func(context.Context, []fed.Representation) ([]*user, error) {
 			return nil, errors.New("datastore unavailable")
 		}),
 		fed.Resolver("Product", resolveProduct),
 	)
-	resp := entities(t, e, `[{"__typename":"User","id":"1"}]`, `... on User { id }`)
+	resp := entities(t, e, `[{"__typename":"User","id":"1"},{"__typename":"Product","sku":"abc"}]`,
+		`... on User { id } ... on Product { sku }`)
+	if got := string(resp.Data); got != `{"_entities":[null,{"sku":"abc"}]}` {
+		t.Errorf("data = %s", got)
+	}
 	if len(resp.Errors) != 1 || !strings.Contains(resp.Errors[0].Message, "datastore unavailable") {
-		t.Fatalf("errors = %v", resp.Errors)
+		t.Errorf("errors = %v", resp.Errors)
 	}
 }

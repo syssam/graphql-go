@@ -667,3 +667,38 @@ func TestResolverSpansSkipPureFields(t *testing.T) {
 		}
 	}
 }
+
+// A batch function that panics crashes the loads waiting on it, and the span
+// for that flush has to say so: it ended clean, so the trace showed a healthy
+// batch under a request that failed.
+func TestLoaderBatchPanicMarksTheSpan(t *testing.T) {
+	sr, e := newLoaderHarness(t, func(context.Context, []string) (map[string]*user, error) {
+		panic("db driver crashed")
+	})
+	e.Execute(context.Background(), &graphql.Request{Query: `{ items { owner { id } } }`})
+
+	batch := named(t, sr.Ended(), "loader user")
+	if batch.Status().Code != codes.Error {
+		t.Fatalf("span status = %v, want error", batch.Status())
+	}
+}
+
+// As above, for the per-key form, which has its own wrapper.
+func TestMappedLoaderBatchPanicMarksTheSpan(t *testing.T) {
+	sr := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(sr))
+	fn := gqlotel.MappedBatch("user", func(context.Context, []string) (map[string]*user, map[string]error, error) {
+		panic("db driver crashed")
+	}, gqlotel.WithTracerProvider(tp))
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("the wrapper swallowed the panic")
+			}
+		}()
+		_, _, _ = fn(context.Background(), []string{"1"})
+	}()
+	if batch := named(t, sr.Ended(), "loader user"); batch.Status().Code != codes.Error {
+		t.Fatalf("span status = %v, want error", batch.Status())
+	}
+}

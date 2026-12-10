@@ -236,3 +236,15 @@ func TestActiveRequestsReturnsOnCancel(t *testing.T) {
 		t.Fatalf("active_requests = %d after a cancelled request, want 0", v)
 	}
 }
+
+// A nil executor or drain was accepted and registered a callback that
+// panicked at the first collection, far from the call that was wrong.
+func TestObserveRefusesNil(t *testing.T) {
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(sdkmetric.NewManualReader()))
+	if reg, err := gqlotel.ObserveExecutor(nil, gqlotel.WithMeterProvider(mp)); err == nil || reg != nil {
+		t.Errorf("ObserveExecutor(nil) = %v, %v; want an error", reg, err)
+	}
+	if reg, err := gqlotel.ObserveDrain(nil, gqlotel.WithMeterProvider(mp)); err == nil || reg != nil {
+		t.Errorf("ObserveDrain(nil) = %v, %v; want an error", reg, err)
+	}
+}

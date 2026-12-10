@@ -2,6 +2,7 @@ package fed
 
 import (
 	"encoding/json"
+	"math"
 
 	graphql "github.com/syssam/graphql-go"
 )
@@ -48,7 +49,10 @@ func (r Representation) Int(key string) (int64, bool) {
 		// resolver writes cannot turn a 2.5 into a lookup for entity 2. ID
 		// and Float already answer with their zero value; this is the same
 		// contract, not a special case.
-		if v != float64(int64(v)) {
+		// The bounds come first: converting an out-of-range float to int64
+		// is implementation-defined, and on arm64 2^63 saturates to
+		// MaxInt64, which converts back to 2^63 and passed a round-trip test.
+		if v < -0x1p63 || v >= 0x1p63 || v != math.Trunc(v) {
 			return 0, false
 		}
 		return int64(v), true

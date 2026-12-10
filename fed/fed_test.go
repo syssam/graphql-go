@@ -134,16 +134,29 @@ func TestEntitiesReturnsNullForUnknownAndMissing(t *testing.T) {
 	}
 }
 
-func TestEntityResolverErrorFailsTheField(t *testing.T) {
+// One failing representation is that entity's error alone: null at its
+// index, the error at ["_entities", i], and every other entity survives, as
+// Apollo's subgraph library answers. It used to fail the whole non-null field,
+// so one bad reference nulled every entity the router asked for.
+func TestAnEntityResolverErrorIsThatEntitysAlone(t *testing.T) {
 	e := newSubgraph(t,
-		fed.Resolver("User", func(context.Context, fed.Representation) (*user, error) {
-			return nil, errors.New("datastore unavailable")
+		fed.Resolver("User", func(_ context.Context, r fed.Representation) (*user, error) {
+			if id, _ := r.ID("id"); id == "1" {
+				return nil, errors.New("datastore unavailable")
+			}
+			return users["2"], nil
 		}),
 		fed.Resolver("Product", resolveProduct),
 	)
-	resp := entities(t, e, `[{"__typename":"User","id":"1"}]`, `... on User { id }`)
-	if len(resp.Errors) != 1 || !strings.Contains(resp.Errors[0].Message, "datastore unavailable") {
-		t.Fatalf("errors = %v", resp.Errors)
+	resp := entities(t, e,
+		`[{"__typename":"User","id":"1"},{"__typename":"Product","sku":"abc"},{"__typename":"User","id":"2"}]`,
+		`... on User { id } ... on Product { sku }`)
+	if got := string(resp.Data); got != `{"_entities":[null,{"sku":"abc"},{"id":"2"}]}` {
+		t.Errorf("data = %s", got)
+	}
+	if len(resp.Errors) != 1 || resp.Errors[0].Path.String() != "_entities[0]" ||
+		!strings.Contains(resp.Errors[0].Message, "datastore unavailable") {
+		t.Errorf("errors = %v, want one at _entities[0]", resp.Errors)
 	}
 }
 
@@ -516,6 +529,68 @@ func TestAResolverMustReturnTheEntitysBoundGoType(t *testing.T) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error does not mention %s: %v", want, err)
 				}
+			}
+		})
+	}
+}
+
+// The protocol fields extend whatever type the schema declaration names as
+// the query root. The prelude used to hard-code "extend type Query", so a
+// subgraph declaring "schema { query: RootQuery }" failed NewSchema on an
+// extension of a type it never declared. RequireAuthCoverage checks the
+// protocol fields are exempted under the root's real name too.
+func TestSubgraphExtendsACustomQueryRoot(t *testing.T) {
+	for name, sdl := range map[string]string{
+		"schema definition": `
+schema { query: RootQuery }
+directive @public on OBJECT | FIELD_DEFINITION
+type User @key(fields: "id") @public { id: ID! }
+type RootQuery { me: User @public }
+`,
+		"schema extension": `
+extend schema { query: RootQuery }
+directive @public on OBJECT | FIELD_DEFINITION
+type User @key(fields: "id") @public { id: ID! }
+type RootQuery { me: User @public }
+`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			src, bindings, err := fed.Subgraph(sdl, fed.Resolver("User", resolveUser))
+			if err != nil {
+				t.Fatalf("Subgraph: %v", err)
+			}
+			s, err := graphql.NewSchema(src, bindings, graphql.RequireAuthCoverage(),
+				graphql.Object[user]("User", graphql.Field("id", func(u *user) graphql.ID { return graphql.ID(u.ID) })),
+				graphql.Query(graphql.Field("me", func(graphql.Root) *user { return users["1"] })),
+			)
+			if err != nil {
+				t.Fatalf("NewSchema: %v", err)
+			}
+			e := graphql.NewExecutor(s)
+			resp := entities(t, e, `[{"__typename":"User","id":"2"}]`, `... on User { id }`)
+			if len(resp.Errors) > 0 || string(resp.Data) != `{"_entities":[{"id":"2"}]}` {
+				t.Fatalf("data=%s errors=%v", resp.Data, resp.Errors)
+			}
+		})
+	}
+}
+
+// Composition refuses a key that selects a list, an interface or a union
+// (KEY_FIELDS_SELECT_INVALID_TYPE) or a field declaring arguments
+// (KEY_FIELDS_HAS_ARGS), even when the selection itself passes none. Each was
+// accepted here and failed only in the pipeline that composes the supergraph.
+func TestSubgraphRejectsAKeyFieldOfAShapeCompositionRefuses(t *testing.T) {
+	for _, tc := range []struct{ name, sdl, want string }{
+		{"a list", `type User @key(fields: "ids") { ids: [ID!]! }`, "list"},
+		{"a nested list", `type Org { ids: [ID!] } type User @key(fields: "org { ids }") { org: Org! }`, "list"},
+		{"declared arguments", `type User @key(fields: "id") { id(x: Int): ID! }`, "arguments"},
+		{"an interface", `interface N { id: ID! } type M implements N { id: ID! } type User @key(fields: "n { id }") { n: N! }`, "interface"},
+		{"a union", `type M { id: ID! } union U = M type User @key(fields: "u { __typename }") { u: U! }`, "union"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := fed.Subgraph(tc.sdl+` type Query { me: User }`, fed.Resolver("User", resolveUser))
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "User") {
+				t.Fatalf("err = %v, want one naming User and %q", err, tc.want)
 			}
 		})
 	}

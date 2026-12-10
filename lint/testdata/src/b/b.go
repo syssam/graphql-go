@@ -270,3 +270,119 @@ func betweenTwoContexts(from, to *graphql.OperationContext) {
 		to.Set("k", v)
 	}
 }
+
+// A method expression on the interface, with the context as its receiver.
+func throughAnInterfaceMethodExpression(oc *graphql.OperationContext) {
+	if _, ok := store.Get(oc, "k"); !ok {
+		store.Set(oc, "k", 1) // want `Get\(oc, "k"\) followed by Set on the same key`
+	}
+}
+
+// An interface method expression on something that is not the context.
+func throughAnInterfaceMethodExpressionOnAnother(s *session) {
+	if _, ok := store.Get(s, "k"); !ok {
+		store.Set(s, "k", 1)
+	}
+}
+
+// An interface variable given the context after it was declared.
+func throughAnInterfaceAssignedLater(oc *graphql.OperationContext) {
+	var s store
+	s = oc
+	if _, ok := s.Get("k"); !ok {
+		s.Set("k", 1) // want `Get\("k"\) followed by Set on the same key`
+	}
+}
+
+type pairKey struct{ a, b string }
+
+// A struct key is its fields by name, whatever order they are written in and
+// whether a zero field is written or left out.
+func structKeyFieldsReordered(oc *graphql.OperationContext) {
+	if _, ok := oc.Get(pairKey{a: "x", b: "y"}); !ok {
+		oc.Set(pairKey{b: "y", a: "x"}, 1) // want `followed by Set on the same key`
+	}
+}
+
+func structKeyZeroFieldOmitted(oc *graphql.OperationContext) {
+	if _, ok := oc.Get(pairKey{a: "x"}); !ok {
+		oc.Set(pairKey{a: "x", b: ""}, 1) // want `followed by Set on the same key`
+	}
+}
+
+func structKeyPositional(oc *graphql.OperationContext) {
+	if _, ok := oc.Get(pairKey{"x", "y"}); !ok {
+		oc.Set(pairKey{b: "y", a: "x"}, 1) // want `followed by Set on the same key`
+	}
+}
+
+func structKeysThatDiffer(oc *graphql.OperationContext) {
+	if _, ok := oc.Get(pairKey{a: "x"}); !ok {
+		oc.Set(pairKey{a: "x", b: "y"}, 1)
+	}
+}
+
+// Branches that exclude each other never run in one pass: no Get can have
+// missed before the Set.
+func exclusiveBranches(oc *graphql.OperationContext, c bool) {
+	if c {
+		oc.Get("k")
+	} else if !c {
+		oc.Get("j")
+	} else {
+		oc.Set("k", 1)
+		oc.Set("j", 1)
+	}
+}
+
+func exclusiveCases(oc *graphql.OperationContext, n int) {
+	switch n {
+	case 1:
+		oc.Get("k")
+	case 2:
+		oc.Set("k", 1)
+	}
+}
+
+// The condition runs before either branch.
+func getInTheConditionSetInTheElse(oc *graphql.OperationContext) {
+	if _, ok := oc.Get("k"); ok {
+		return
+	} else {
+		oc.Set("k", 1) // want `followed by Set on the same key`
+	}
+}
+
+// fallthrough runs the next case after this one.
+func fallthroughCases(oc *graphql.OperationContext, n int) {
+	switch n {
+	case 1:
+		oc.Get("k")
+		fallthrough
+	case 2:
+		oc.Set("k", 1) // want `followed by Set on the same key`
+	}
+}
+
+// In a loop one pass's Get comes before another pass's Set.
+func exclusiveBranchesInALoop(oc *graphql.OperationContext, n int) {
+	for i := range n {
+		if i == 0 {
+			oc.Get("k")
+		} else {
+			oc.Set("k", 1) // want `followed by Set on the same key`
+		}
+	}
+}
+
+// A closure may be called more than once, so its branches are not exclusive
+// across calls.
+func exclusiveBranchesInAClosure(oc *graphql.OperationContext, run func(func(bool))) {
+	run(func(c bool) {
+		if c {
+			oc.Get("k")
+		} else {
+			oc.Set("k", 1) // want `followed by Set on the same key`
+		}
+	})
+}

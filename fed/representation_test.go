@@ -3,6 +3,7 @@ package fed_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 
@@ -173,5 +174,21 @@ func TestEntitiesRefusesARepresentationThatIsNotAnObject(t *testing.T) {
 				t.Errorf("error does not name the scalar that refused it: %q", got)
 			}
 		})
+	}
+}
+
+// Int refuses a float outside int64's range. Converting one is
+// implementation-defined, and the round-trip check alone accepted 2^63 on
+// arm64, where it saturates to MaxInt64 and converts back to 2^63.
+func TestRepresentationIntRefusesAFloatOutsideInt64(t *testing.T) {
+	for _, v := range []float64{0x1p63, 0x1p64, -0x1p64, math.Inf(1), math.Inf(-1), math.NaN(), 2.5} {
+		if n, ok := (fed.Representation{"n": v}).Int("n"); ok || n != 0 {
+			t.Errorf("Int(%v) = %d, %v; want 0, false", v, n, ok)
+		}
+	}
+	for _, v := range []float64{-0x1p63, 0x1p62, -7} {
+		if n, ok := (fed.Representation{"n": v}).Int("n"); !ok || float64(n) != v {
+			t.Errorf("Int(%v) = %d, %v; want it accepted", v, n, ok)
+		}
 	}
 }

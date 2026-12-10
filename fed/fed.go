@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/syssam/graphql-go/internal/bindhook"
-	"github.com/syssam/graphql-go/internal/fedlink"
 	"io/fs"
 	"reflect"
 	"slices"
@@ -15,6 +13,8 @@ import (
 	"github.com/vektah/gqlparser/v2/parser"
 
 	graphql "github.com/syssam/graphql-go"
+	"github.com/syssam/graphql-go/internal/bindhook"
+	"github.com/syssam/graphql-go/internal/fedlink"
 )
 
 // Entity binds one entity type's resolver. Build one with Resolver or
@@ -32,9 +32,10 @@ type Entity struct {
 // router reaches through _entities when another subgraph refers to it.
 //
 // Returning (nil, nil) is "no such entity", which _entities reports as null.
-// An error fails the whole _entities field rather than one element, because a
-// field resolver reports one error; a caller that wants the other entities to
-// survive returns (nil, nil) for the one it cannot produce.
+// An error is that entity's alone: _entities reports it at ["_entities", i]
+// with null there, and every other entity survives, as Apollo's own subgraph
+// library does. It once failed the whole field, so one bad reference nulled
+// every entity the router asked for.
 func Resolver[E any](typename string, fn func(context.Context, Representation) (*E, error)) Entity {
 	return Entity{typename: typename, goType: reflect.TypeFor[E](), resolve: func(ctx context.Context, r Representation) (any, error) {
 		v, err := fn(ctx, r)
@@ -52,8 +53,9 @@ func Resolver[E any](typename string, fn func(context.Context, Representation) (
 // Resolver makes one lookup per representation, and a DataLoader inside it
 // cannot coalesce them because they are resolved one after another.
 //
-// A nil element is "no such entity", reported as null. A result of the wrong
-// length, or an error, fails the whole _entities field.
+// A nil element is "no such entity", reported as null. An error, or a result
+// of the wrong length, fails each representation of this batch at its own
+// index and leaves entities of other types alone.
 func BatchResolver[E any](typename string, fn func(context.Context, []Representation) ([]*E, error)) Entity {
 	return Entity{typename: typename, goType: reflect.TypeFor[E](), batch: func(ctx context.Context, reps []Representation) ([]any, error) {
 		vs, err := fn(ctx, reps)
@@ -123,7 +125,7 @@ func SubgraphFS(fsys fs.FS, patterns []string, entities ...Entity) (graphql.Sour
 }
 
 func subgraph(sdl string, author graphql.Source, entities []Entity) (graphql.Source, graphql.SchemaOption, error) {
-	keyed, ifaces, renamed, err := keyTypes(sdl)
+	keyed, ifaces, renamed, queryRoot, err := keyTypes(sdl)
 	if err != nil {
 		return graphql.Source{}, nil, err
 	}
@@ -157,8 +159,8 @@ func subgraph(sdl string, author graphql.Source, entities []Entity) (graphql.Sou
 	}
 	slices.Sort(names)
 
-	src := graphql.Sources(graphql.SDL(prelude(names)+renamed), author)
-	return src, bindings(sdl, names, byName), nil
+	src := graphql.Sources(graphql.SDL(prelude(names, queryRoot)+renamed), author)
+	return src, bindings(sdl, names, byName, queryRoot), nil
 }
 
 // keyTypes collects the types carrying @key, objects and interfaces apart.
@@ -173,14 +175,27 @@ func subgraph(sdl string, author graphql.Source, entities []Entity) (graphql.Sou
 // renamed is the declarations for whatever other spellings of the federation
 // directives the SDL's @link introduces, to go in front of it with the
 // prelude.
-func keyTypes(sdl string) (objects, interfaces map[string]struct{}, renamed string, err error) {
+//
+// queryRoot is the query root's name: Query unless a schema definition or
+// extension names another.
+func keyTypes(sdl string) (objects, interfaces map[string]struct{}, renamed, queryRoot string, err error) {
 	doc, err := parser.ParseSchema(&ast.Source{Name: "subgraph.graphql", Input: sdl})
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("fed: %w", err)
+		return nil, nil, "", "", fmt.Errorf("fed: %w", err)
 	}
 	names := fedlink.Read(doc, Directives)
 	if err := checkKeys(doc, names); err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", "", err
+	}
+	queryRoot = "Query"
+	for _, list := range []ast.SchemaDefinitionList{doc.Schema, doc.SchemaExtension} {
+		for _, sd := range list {
+			for _, op := range sd.OperationTypes {
+				if op.Operation == ast.Query {
+					queryRoot = op.Type
+				}
+			}
+		}
 	}
 	objects, interfaces = map[string]struct{}{}, map[string]struct{}{}
 	collect := func(defs ast.DefinitionList) {
@@ -198,14 +213,14 @@ func keyTypes(sdl string) (objects, interfaces map[string]struct{}, renamed stri
 	}
 	collect(doc.Definitions)
 	collect(doc.Extensions)
-	return objects, interfaces, names.Declare(Directives), nil
+	return objects, interfaces, names.Declare(Directives), queryRoot, nil
 }
 
-func bindings(sdl string, names []string, byName map[string]Entity) graphql.SchemaOption {
+func bindings(sdl string, names []string, byName map[string]Entity, queryRoot string) graphql.SchemaOption {
 	opts := []graphql.SchemaOption{
 		// Exempt whether or not _entities is declared: a coordinate that
 		// names no field exempts nothing.
-		bindhook.CoverageExempt(protocolFields...).(graphql.SchemaOption),
+		bindhook.CoverageExempt(protocolFields(queryRoot)...).(graphql.SchemaOption),
 		graphql.Scalar[Representation]("_Any",
 			func(w *graphql.Writer, v Representation) error {
 				b, err := json.Marshal(map[string]any(v))
@@ -283,7 +298,8 @@ func resolveEntities(ctx context.Context, byName map[string]Entity, reps []Repre
 		}
 		v, err := e.resolve(ctx, r)
 		if err != nil {
-			return nil, err
+			out[i] = bindhook.ElementError{Err: err}
+			continue
 		}
 		out[i] = v
 	}
@@ -295,7 +311,12 @@ func resolveEntities(ctx context.Context, byName map[string]Entity, reps []Repre
 		}
 		vs, err := byName[name].batch(ctx, group)
 		if err != nil {
-			return nil, err
+			// The batch answers for each of its representations, so each
+			// one fails, and entities of other types are unaffected.
+			for _, i := range at {
+				out[i] = bindhook.ElementError{Err: err}
+			}
+			continue
 		}
 		for j, i := range at {
 			out[i] = vs[j]

@@ -95,6 +95,9 @@ func LoadManifest(r io.Reader) (*Store, error) {
 		for _, op := range apollo.Operations {
 			docs[op.ID] = op.Body
 		}
+		if err := checkEntries(docs); err != nil {
+			return nil, err
+		}
 		return NewStore(docs), nil
 	}
 	var flat map[string]string
@@ -104,7 +107,26 @@ func LoadManifest(r io.Reader) (*Store, error) {
 	if flat == nil {
 		return nil, errors.New("trusted: manifest is empty")
 	}
+	if err := checkEntries(flat); err != nil {
+		return nil, err
+	}
 	return NewStore(flat), nil
+}
+
+// checkEntries refuses an empty id or document. Neither is anything a
+// generator means to emit: an empty id can never be sent, since apq.Resolve
+// refuses an empty sha256Hash before any lookup, and an empty document
+// resolves a registered id to no query at all.
+func checkEntries(docs map[string]string) error {
+	for id, body := range docs {
+		switch {
+		case id == "":
+			return errors.New("trusted: manifest has an entry with an empty id")
+		case body == "":
+			return fmt.Errorf("trusted: manifest entry %q has an empty document", id)
+		}
+	}
+	return nil
 }
 
 // LoadManifestFile is LoadManifest over a path, which is how a server reads

@@ -171,3 +171,38 @@ func TestLoadManyOfNoKeysDoesNotCallTheBatch(t *testing.T) {
 		t.Errorf("the batch ran %d times for no keys", calls)
 	}
 }
+
+// A key the batch function omits is "not found", and that answer is cached
+// for the request like any other: Load returns the zero value with a nil
+// error either way. It was not cached, so a resolver asking for a missing
+// row once per list element made one batch per wave for that key, while a
+// row that existed cost one batch for the whole request.
+func TestAnOmittedKeyIsCachedAsNotFound(t *testing.T) {
+	var calls int
+	ld := loader.New(func(_ context.Context, keys []string) (map[string]int, error) {
+		calls++
+		out := map[string]int{}
+		for _, k := range keys {
+			if k == "found" {
+				out[k] = 1
+			}
+		}
+		return out, nil
+	})
+	ctx := loader.WithScope(context.Background())
+	for range 3 {
+		if v, err := ld.Load(ctx, "missing"); err != nil || v != 0 {
+			t.Fatalf("Load(missing) = (%d, %v), want (0, nil)", v, err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("batch ran %d times for three Loads of a missing key, want 1", calls)
+	}
+	// Clear drops a cached miss, as it does a hit: a request that creates the
+	// row has to be able to load it.
+	ld.Clear(ctx, "missing")
+	ld.Load(ctx, "missing")
+	if calls != 2 {
+		t.Fatalf("batch ran %d times after Clear, want 2", calls)
+	}
+}

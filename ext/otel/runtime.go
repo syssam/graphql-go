@@ -2,6 +2,7 @@ package otel
 
 import (
 	"context"
+	"errors"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -25,6 +26,11 @@ const AttrPlanCacheResult = attribute.Key("graphqlgo.plan_cache.result")
 // lookup twice, and two executors on one meter need WithAttributes to stay
 // separate series. Only WithMeterProvider and WithAttributes have any effect.
 func ObserveExecutor(e *graphql.Executor, opts ...Option) (metric.Registration, error) {
+	// Refused here rather than at the first collection, where the callback
+	// would panic far from the call that was wrong.
+	if e == nil {
+		return nil, errors.New("otel: ObserveExecutor of a nil executor")
+	}
 	c := newConfig(opts)
 	m := c.meter
 	// Usage and limits are UpDownCounters rather than gauges, as the
@@ -93,6 +99,9 @@ func ObserveExecutor(e *graphql.Executor, opts ...Option) (metric.Registration, 
 // WithAttributes to tell several apart. Only WithMeterProvider and
 // WithAttributes have any effect.
 func ObserveDrain(d *drain.Drain, opts ...Option) (metric.Registration, error) {
+	if d == nil {
+		return nil, errors.New("otel: ObserveDrain of a nil drain")
+	}
 	c := newConfig(opts)
 	active, err := c.meter.Int64ObservableUpDownCounter("graphqlgo.transport.active_connections",
 		metric.WithUnit("{connection}"),

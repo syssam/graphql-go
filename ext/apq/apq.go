@@ -43,9 +43,9 @@ import (
 const (
 	CodeNotFound     = "PERSISTED_QUERY_NOT_FOUND"
 	CodeNotSupported = "PERSISTED_QUERY_NOT_SUPPORTED"
-	// CodeNotInList is Apollo Router's spelling for a freeform document
-	// refused by a safelist, so a client that already handles their router
-	// handles this one.
+	// CodeNotInList is Apollo Router's spelling for a safelist's refusal,
+	// of freeform text or of an id it does not hold, so a client that
+	// already handles their router handles this one.
 	CodeNotInList = "PERSISTED_QUERY_NOT_IN_LIST"
 )
 
@@ -124,6 +124,12 @@ func Resolve(c Cache, req *graphql.Request) *graphql.Response {
 	if req.Query == "" {
 		query, found := c.Get(hash)
 		if !found {
+			// A safelist will refuse the text a client sends after a miss, so
+			// a miss there is the refusal: answering NotFound invited a
+			// retry that could only end in NotInList.
+			if trusted {
+				return errorResponse(CodeNotInList, "PersistedQueryNotInList")
+			}
 			return errorResponse(CodeNotFound, "PersistedQueryNotFound")
 		}
 		req.Query = query

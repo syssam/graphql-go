@@ -10,7 +10,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
@@ -36,16 +35,29 @@ var ContextType = "github.com/syssam/graphql-go.OperationContext"
 //
 // What it sees is one function at a time, closures included. Within that it
 // follows the context through an alias, a struct that embeds it, a method
-// value or expression, and an interface variable it was assigned to; it
-// compares keys by value, so a constant, a literal and a variable holding
-// either are one key; and it places a call made inside a closure bound to a
-// variable where the variable is used, not where the closure is written.
+// value or expression (on the context's type or on an interface, given the
+// context as receiver), and an interface variable the context was assigned
+// to, at its declaration or later; it compares keys by value, so a constant,
+// a literal and a variable holding either are one key, and a struct literal
+// is its fields by name, in any order, a zero field written or left out; it
+// places a call made inside a closure bound to a variable where the variable
+// is used, not where the closure is written; and a Get and a Set in an if's
+// body and its else, or in two cases of a switch with no fallthrough, are not
+// a pair unless a loop or a closure around them can run the other branch.
 //
 // What it does not see: a Get in one function and the Set in another. A
 // helper that looks the state up and a second that installs it are the same
 // race and pass clean, as does a context reached through an interface
-// parameter. A clean run means no pair was written in one place, not that
-// none exists.
+// parameter. Order is by position, not control flow, so a deferred Set
+// written above its Get, and a Set a later pass of a loop reaches after an
+// earlier pass's Get, pass clean too. A clean run means no pair was written
+// in one place, not that none exists.
+//
+// What it reports that is not a race: it does not tell two contexts apart
+// unless they are two parameters of one signature, so two locals each made
+// with &OperationContext{}, or two closures each making their own, look like
+// one; and a key variable reassigned between the Get and the Set is compared
+// by name, as one key.
 var ContextRace = &analysis.Analyzer{
 	Name: "contextrace",
 	Doc:  "report OperationContext.Get followed by Set on the same key within one function; use GetOrSet",
@@ -102,8 +114,10 @@ func runContextRace(pass *analysis.Pass) (any, error) {
 					continue
 				}
 				// Only a Get that can run before the Set is check-then-act.
-				// Setting first and reading back later is ordinary use.
-				if len(g.at) == 0 || len(s.at) == 0 || slices.Min(g.at) >= slices.Max(s.at) {
+				// Setting first and reading back later is ordinary use, and
+				// a Get and a Set in branches that exclude each other never
+				// run in one pass.
+				if !f.canRunBefore(g.at, s.at, body) {
 					continue
 				}
 				if reported[s.pos] {
@@ -131,6 +145,10 @@ type facts struct {
 	// about what it holds.
 	inits   map[types.Object]ast.Expr
 	written map[types.Object]bool
+	// assigned is every value a variable is given by a plain assignment
+	// after its declaration, which is what an interface variable declared
+	// empty and filled in later holds.
+	assigned map[types.Object][]ast.Expr
 	// params maps a parameter or receiver to the signature declaring it.
 	params map[types.Object]*ast.FuncType
 	// bound is the variable a function literal was declared as.
@@ -140,12 +158,13 @@ type facts struct {
 
 func newFacts(pass *analysis.Pass) *facts {
 	f := &facts{
-		info:    pass.TypesInfo,
-		inits:   map[types.Object]ast.Expr{},
-		written: map[types.Object]bool{},
-		params:  map[types.Object]*ast.FuncType{},
-		bound:   map[*ast.FuncLit]types.Object{},
-		uses:    map[types.Object][]token.Pos{},
+		info:     pass.TypesInfo,
+		inits:    map[types.Object]ast.Expr{},
+		written:  map[types.Object]bool{},
+		assigned: map[types.Object][]ast.Expr{},
+		params:   map[types.Object]*ast.FuncType{},
+		bound:    map[*ast.FuncLit]types.Object{},
+		uses:     map[types.Object][]token.Pos{},
 	}
 	for id, obj := range f.info.Uses {
 		if _, ok := obj.(*types.Var); ok {
@@ -176,6 +195,9 @@ func newFacts(pass *analysis.Pass) *facts {
 						f.inits[obj] = n.Rhs[i]
 					} else if obj := f.info.Uses[id]; obj != nil {
 						f.written[obj] = true
+						if n.Tok == token.ASSIGN && len(n.Lhs) == len(n.Rhs) {
+							f.assigned[obj] = append(f.assigned[obj], n.Rhs[i])
+						}
 					}
 				}
 			case *ast.ValueSpec:
@@ -281,13 +303,17 @@ func (f *facts) contextCall(n ast.Node) (call, string, bool) {
 	if !ok {
 		return call{}, "", false
 	}
-	method, recv, keyArg, ok := f.contextMethod(ce.Fun, 0)
+	method, recv, keyArg, iface, ok := f.contextMethod(ce.Fun, 0)
 	if !ok || len(ce.Args) <= keyArg {
 		return call{}, "", false
 	}
 	if keyArg == 1 {
 		// A method expression takes its receiver as the first argument.
 		recv = ce.Args[0]
+		// On an interface, that argument says whether it is the context.
+		if iface && !f.holdsContext(recv, 0) {
+			return call{}, "", false
+		}
 	}
 	c := call{
 		text: types.ExprString(ce),
@@ -300,10 +326,11 @@ func (f *facts) contextCall(n ast.Node) (call, string, bool) {
 
 // contextMethod reports whether fun, the function of a call, is
 // OperationContext's Get or Set, which argument is the key, and the expression
-// the context is taken from.
-func (f *facts) contextMethod(fun ast.Expr, depth int) (method string, recv ast.Expr, keyArg int, ok bool) {
+// the context is taken from. iface is a method expression on an interface,
+// which is the context's only if its first argument is.
+func (f *facts) contextMethod(fun ast.Expr, depth int) (method string, recv ast.Expr, keyArg int, iface, ok bool) {
 	if depth > maxFollow {
-		return "", nil, 0, false
+		return "", nil, 0, false, false
 	}
 	fun = ast.Unparen(fun)
 	sel, isSel := fun.(*ast.SelectorExpr)
@@ -315,29 +342,31 @@ func (f *facts) contextMethod(fun ast.Expr, depth int) (method string, recv ast.
 				return f.contextMethod(init, depth+1)
 			}
 		}
-		return "", nil, 0, false
+		return "", nil, 0, false, false
 	}
 
 	fn, isFunc := selection.Obj().(*types.Func)
 	if !isFunc || (fn.Name() != "Get" && fn.Name() != "Set") {
-		return "", nil, 0, false
+		return "", nil, 0, false, false
 	}
 	owner := fn.Signature().Recv()
 	if owner == nil {
-		return "", nil, 0, false
+		return "", nil, 0, false, false
 	}
 	switch {
 	// The method's own receiver, not the selected expression's type: that is
 	// the same method when it is reached through an embedding struct.
 	case isOperationContext(owner.Type()):
 		if selection.Kind() == types.MethodExpr {
-			return fn.Name(), nil, 1, true
+			return fn.Name(), nil, 1, false, true
 		}
-		return fn.Name(), sel.X, 0, true
+		return fn.Name(), sel.X, 0, false, true
+	case types.IsInterface(owner.Type()) && selection.Kind() == types.MethodExpr:
+		return fn.Name(), nil, 1, true, true
 	case types.IsInterface(owner.Type()) && selection.Kind() == types.MethodVal && f.holdsContext(sel.X, 0):
-		return fn.Name(), sel.X, 0, true
+		return fn.Name(), sel.X, 0, false, true
 	}
-	return "", nil, 0, false
+	return "", nil, 0, false, false
 }
 
 // holdsContext reports whether e, an expression of interface type, was given
@@ -359,6 +388,13 @@ func (f *facts) holdsContext(e ast.Expr, depth int) bool {
 	if v := f.variable(e); v != nil {
 		if init := f.init(v); init != nil {
 			return f.holdsContext(init, depth+1)
+		}
+		// Given the context anywhere in the package, it may hold it at the
+		// call: which assignment reaches the call is not followed.
+		for _, a := range f.assigned[v] {
+			if f.holdsContext(a, depth+1) {
+				return true
+			}
 		}
 	}
 	return false
@@ -407,6 +443,9 @@ func (f *facts) keyOf(e ast.Expr, depth int) string {
 	if tv, ok := f.info.Types[e]; ok && tv.Value != nil {
 		return "const " + typeName(types.Default(tv.Type)) + " " + tv.Value.ExactString()
 	}
+	if tv, ok := f.info.Types[e]; ok && tv.IsNil() {
+		return "nil"
+	}
 	switch e := e.(type) {
 	case *ast.Ident, *ast.SelectorExpr:
 		v := f.variable(e)
@@ -425,8 +464,12 @@ func (f *facts) keyOf(e ast.Expr, depth int) string {
 		if !f.isValue(e) {
 			break
 		}
+		t := f.info.TypeOf(e)
+		if st, ok := t.Underlying().(*types.Struct); ok {
+			return f.structKey(t, st, e, depth)
+		}
 		var s strings.Builder
-		s.WriteString("value " + typeName(f.info.TypeOf(e)) + "{")
+		s.WriteString("value " + typeName(t) + "{")
 		for _, elt := range e.Elts {
 			if kv, ok := elt.(*ast.KeyValueExpr); ok {
 				s.WriteString(types.ExprString(kv.Key) + ":")
@@ -437,6 +480,65 @@ func (f *facts) keyOf(e ast.Expr, depth int) string {
 		return s.String() + "}"
 	}
 	return "expr " + types.ExprString(e)
+}
+
+// structKey renders a struct literal field by field in declaration order, so
+// the order fields are written in, and whether a zero one is written at all,
+// do not make two keys of one value.
+func (f *facts) structKey(t types.Type, st *types.Struct, lit *ast.CompositeLit, depth int) string {
+	vals := make([]string, st.NumFields())
+	for i, elt := range lit.Elts {
+		if kv, ok := elt.(*ast.KeyValueExpr); ok {
+			id, _ := kv.Key.(*ast.Ident)
+			for j := range st.NumFields() {
+				if id != nil && st.Field(j).Name() == id.Name {
+					vals[j] = f.keyOf(kv.Value, depth+1)
+				}
+			}
+			continue
+		}
+		if i < len(vals) {
+			vals[i] = f.keyOf(elt, depth+1)
+		}
+	}
+	var s strings.Builder
+	s.WriteString("value " + typeName(t) + "{")
+	for i, v := range vals {
+		if v == "" {
+			v = zeroKey(st.Field(i).Type(), 0)
+		}
+		s.WriteString(st.Field(i).Name() + ":" + v + ",")
+	}
+	return s.String() + "}"
+}
+
+// zeroKey renders an omitted field's zero value as keyOf renders the same
+// value written out: "" for a string, 0, false, nil, and a struct's fields.
+func zeroKey(t types.Type, depth int) string {
+	switch u := t.Underlying().(type) {
+	case *types.Basic:
+		switch {
+		case u.Info()&types.IsString != 0:
+			return "const " + typeName(t) + ` ""`
+		case u.Info()&types.IsBoolean != 0:
+			return "const " + typeName(t) + " false"
+		case u.Info()&types.IsNumeric != 0:
+			return "const " + typeName(t) + " 0"
+		}
+	case *types.Pointer, *types.Interface, *types.Map, *types.Slice, *types.Chan, *types.Signature:
+		return "nil"
+	case *types.Struct:
+		if depth > maxFollow {
+			break
+		}
+		var s strings.Builder
+		s.WriteString("value " + typeName(t) + "{")
+		for i := range u.NumFields() {
+			s.WriteString(u.Field(i).Name() + ":" + zeroKey(u.Field(i).Type(), depth+1) + ",")
+		}
+		return s.String() + "}"
+	}
+	return "zero " + typeName(t)
 }
 
 // isValue reports whether evaluating e twice gives equal keys. A struct or
@@ -517,4 +619,79 @@ func isOperationContext(t types.Type) bool {
 		return false
 	}
 	return named.Obj().Pkg().Path()+"."+named.Obj().Name() == ContextType
+}
+
+// canRunBefore reports whether some position a Get runs at can come before
+// some position its Set runs at in one pass through body.
+func (f *facts) canRunBefore(gets, sets []token.Pos, body *ast.BlockStmt) bool {
+	for _, g := range gets {
+		for _, s := range sets {
+			if g < s && !exclusive(g, s, body) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// exclusive reports whether p and q stand in branches of one if or switch
+// that exclude each other: an if's body and its else, or two case bodies of a
+// switch with no fallthrough. Inside a loop or a closure the construct can
+// run again, taking the other branch, so nothing there is exclusive.
+func exclusive(p, q token.Pos, body *ast.BlockStmt) bool {
+	pp, qp := enclosing(body, p), enclosing(body, q)
+	i := 0
+	for i < len(pp) && i < len(qp) && pp[i] == qp[i] {
+		i++
+	}
+	if i == 0 || i >= len(pp) || i >= len(qp) {
+		return false
+	}
+	for _, n := range pp[:i] {
+		switch n.(type) {
+		case *ast.ForStmt, *ast.RangeStmt, *ast.FuncLit:
+			return false
+		}
+	}
+	switch at := pp[i-1].(type) {
+	case *ast.IfStmt:
+		a, b := pp[i], qp[i]
+		return (a == at.Body && b == at.Else) || (a == at.Else && b == at.Body)
+	case *ast.BlockStmt:
+		if i < 2 {
+			return false
+		}
+		switch pp[i-2].(type) {
+		case *ast.SwitchStmt, *ast.TypeSwitchStmt:
+		default:
+			return false
+		}
+		a, okA := pp[i].(*ast.CaseClause)
+		b, okB := qp[i].(*ast.CaseClause)
+		if !okA || !okB || p <= a.Colon || q <= b.Colon {
+			return false
+		}
+		for _, c := range at.List {
+			if cc, ok := c.(*ast.CaseClause); ok && len(cc.Body) > 0 {
+				if br, ok := cc.Body[len(cc.Body)-1].(*ast.BranchStmt); ok && br.Tok == token.FALLTHROUGH {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// enclosing is the chain of nodes in root that contain pos, outermost first.
+func enclosing(root ast.Node, pos token.Pos) []ast.Node {
+	var path []ast.Node
+	ast.Inspect(root, func(n ast.Node) bool {
+		if n == nil || pos < n.Pos() || pos >= n.End() {
+			return false
+		}
+		path = append(path, n)
+		return true
+	})
+	return path
 }

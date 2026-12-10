@@ -3,10 +3,12 @@ package otel_test
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/syssam/graphql-go"
 	gqlotel "github.com/syssam/graphql-go/ext/otel"
@@ -115,5 +117,48 @@ func TestSubscriptionEventsGetTheirOwnSpansUnderACallersSpan(t *testing.T) {
 	}
 	if got := parent.(sdktrace.ReadOnlySpan).Name(); got != "POST /graphql/stream" {
 		t.Fatalf("the caller's span was renamed to %q", got)
+	}
+}
+
+// A subscription opened from inside a request -- a resolver relaying events
+// -- inherits that request's context and with it the request layer's flag.
+// Its events were taken for the outer operation: they renamed the outer span
+// after the subscription and got no span of their own.
+func TestSubscriptionUnderARequestContextGetsItsOwnEventSpans(t *testing.T) {
+	sr := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(sr))
+	ticks := make(chan int, 2)
+	var exec *graphql.Executor
+	s, err := graphql.NewSchema(graphql.SDL(`type Query { relay: Int! } type Subscription { ticks: Int! }`),
+		graphql.Query(graphql.Resolve("relay", func(ctx context.Context, _ graphql.Root) (int, error) {
+			events, err := exec.Subscribe(ctx, &graphql.Request{Query: `subscription Feed { ticks }`})
+			if err != nil {
+				return 0, err
+			}
+			ticks <- 7
+			close(ticks)
+			n := 0
+			for r := range events {
+				n++
+				r.Release()
+			}
+			return n, nil
+		})),
+		graphql.Subscription(graphql.Subscribe("ticks", func(context.Context) (<-chan int, error) { return ticks, nil })),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec = graphql.NewExecutor(s, gqlotel.New(gqlotel.WithTracerProvider(tp))...)
+	resp := exec.Execute(context.Background(), &graphql.Request{Query: `query Outer { relay }`})
+	if len(resp.Errors) > 0 || string(resp.Data) != `{"relay":1}` {
+		t.Fatalf("data=%s errors=%v", resp.Data, resp.Errors)
+	}
+	var names []string
+	for _, sp := range sr.Ended() {
+		names = append(names, sp.Name())
+	}
+	if !slices.Contains(names, "query Outer") || !slices.Contains(names, "subscription Feed") || len(names) != 2 {
+		t.Fatalf("ended spans = %q, want the outer query's and one for the event", names)
 	}
 }
