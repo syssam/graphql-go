@@ -57,7 +57,7 @@ func SSE(exec *graphql.Executor, opts ...Option) fiber.Handler {
 func (h *sseHandler) serve(c fiber.Ctx) error {
 	// As in gqlsse: stream or 406 is decided by Accept.
 	c.Vary("Accept")
-	if !httpreq.AcceptsEventStream(c.Get("Accept")) {
+	if !httpreq.AcceptsEventStream(accept(c)) {
 		h.writeError(c, http.StatusNotAcceptable, "Accept header does not allow %s.", MediaTypeEventStream)
 		return nil
 	}
@@ -78,7 +78,7 @@ func (h *sseHandler) serve(c fiber.Ctx) error {
 		return nil
 	}
 
-	req, status, err := h.parse(src, &ct)
+	req, status, err := h.parse(src, &ct, bodyLimit(c, h.maxBody))
 	if err != nil {
 		h.writeError(c, status, "%v", err)
 		return nil
@@ -112,7 +112,7 @@ func (h *sseHandler) serve(c fiber.Ctx) error {
 	return h.single(c, req)
 }
 
-func (h *sseHandler) parse(src httpreq.Source, ct *httpreq.ContentType) (*graphql.Request, int, error) {
+func (h *sseHandler) parse(src httpreq.Source, ct *httpreq.ContentType, limit int64) (*graphql.Request, int, error) {
 	if src.Method() == http.MethodGet {
 		req, err := httpreq.ParseGET(src, h.apq != nil)
 		if err != nil {
@@ -123,7 +123,7 @@ func (h *sseHandler) parse(src httpreq.Source, ct *httpreq.ContentType) (*graphq
 	if err := httpreq.RequireJSONBody(src, ct); err != nil {
 		return nil, http.StatusUnsupportedMediaType, err
 	}
-	body, status, err := httpreq.ReadBody(src, h.maxBody)
+	body, status, err := httpreq.ReadBody(src, limit)
 	if err != nil {
 		return nil, status, err
 	}
@@ -207,7 +207,10 @@ func (h *sseHandler) single(c fiber.Ctx, req *graphql.Request) error {
 	return nil
 }
 
+// refuseMutationOverGET answers with the Allow RFC 9110 requires of a 405;
+// see gqlhttp's refuseOverGET for why it names POST alone.
 func (h *sseHandler) refuseMutationOverGET(c fiber.Ctx) {
+	c.Set("Allow", http.MethodPost)
 	h.writeError(c, http.StatusMethodNotAllowed, "%v", httpreq.ErrMutationOverGET)
 }
 
@@ -215,10 +218,13 @@ func (h *sseHandler) refuseMutationOverGET(c fiber.Ctx) {
 // connection the write timeout. It takes the connection now because it is
 // called from a stream writer, after c has been recycled: the connection is
 // the one thing that still belongs to this response then.
+//
+// A RequestCtx built by hand rather than by a server has no connection, and
+// so no deadline to set: its writes are to a buffer, not to a peer.
 func (h *sseHandler) armer(c fiber.Ctx) func() {
 	conn := c.RequestCtx().Conn()
 	return func() {
-		if h.writeTimeout > 0 {
+		if h.writeTimeout > 0 && conn != nil {
 			_ = conn.SetWriteDeadline(time.Now().Add(h.writeTimeout))
 		}
 	}

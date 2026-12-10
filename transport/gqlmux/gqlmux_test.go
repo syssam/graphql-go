@@ -248,3 +248,22 @@ func TestATransportsOwnOptionWinsInEitherOrder(t *testing.T) {
 		})
 	}
 }
+
+// RFC 9110 5.3: an Accept sent on two lines is one list. Dispatch read the
+// first line only, so a client that put text/event-stream on the second was
+// answered JSON by gqlhttp, which then also read only its first line.
+func TestAnAcceptSplitOverTwoLinesChoosesTheStream(t *testing.T) {
+	srv := httptest.NewServer(gqlmux.New(newExecutor(t)))
+	defer srv.Close()
+	req, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(`{"query":"{ hello }"}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header["Accept"] = []string{"application/json;q=0.1", "text/event-stream"}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/event-stream") {
+		t.Fatalf("Content-Type = %q, want an event stream", ct)
+	}
+}

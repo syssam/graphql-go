@@ -88,7 +88,9 @@ func WithCSRFPrevention(enabled bool, headers ...string) Option {
 }
 
 // WithMaxBodyBytes limits the size of request bodies over HTTP and SSE. The
-// default is 1 MiB. A WebSocket message is bounded by gqlws.WithReadLimit.
+// default is 1 MiB. Zero is a limit of zero bytes, refusing every non-empty
+// body, not the absence of one. A WebSocket message is bounded by
+// gqlws.WithReadLimit, where zero is no limit.
 func WithMaxBodyBytes(n int64) Option {
 	return func(c *config) {
 		c.http = append(c.http, gqlhttp.WithMaxBodyBytes(n))
@@ -139,7 +141,7 @@ func New(exec *graphql.Executor, opts ...Option) http.Handler {
 		switch {
 		case isWebSocket(r):
 			socket.ServeHTTP(w, r)
-		case httpreq.PrefersEventStream(r.Header.Get("Accept")):
+		case httpreq.PrefersEventStream(httpreq.Accept(r.Header)):
 			stream.ServeHTTP(w, r)
 		default:
 			plain.ServeHTTP(w, r)

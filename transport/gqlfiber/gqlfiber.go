@@ -32,6 +32,7 @@ package gqlfiber
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -45,7 +46,13 @@ import (
 
 // DefaultCSRFHeaders are the headers whose presence marks a request as one
 // that required a CORS preflight. Any of them satisfies the CSRF check.
-var DefaultCSRFHeaders = httpreq.DefaultCSRFHeaders
+//
+// Each transport package holds its own copy, and a handler copies it when it is
+// built: these were one backing array shared with every other transport, so
+// setting an element here changed the check in all of them, including
+// handlers already serving. Reassigning the variable before building a handler
+// still sets that package's default.
+var DefaultCSRFHeaders = slices.Clone(httpreq.DefaultCSRFHeaders)
 
 // ConnectFunc authenticates a WebSocket connection from its connection_init
 // payload. The returned context is the parent of every operation on that
@@ -90,12 +97,17 @@ type config struct {
 type Option func(*config)
 
 // WithMaxBodyBytes limits the size of request bodies. The default is 1 MiB.
+// Zero is a limit of zero bytes, refusing every non-empty body, not the
+// absence of one -- unlike WithReadLimit, where zero is no limit.
 //
-// Unlike its gqlhttp namesake this does not bound the wire read. fasthttp has
-// already read the whole body before a handler runs, so n is checked against
-// a body that is by then fully in memory. fiber.Config.BodyLimit is what
-// bounds the read from the socket, at 4 MiB by default -- set the two
-// together, or a hardened n here promises a bound the server does not have.
+// Unlike its gqlhttp namesake this does not bound the wire read, unless
+// fiber.Config.StreamRequestBody is set. Otherwise fasthttp has already read
+// the whole body before a handler runs, so n is checked against a body that
+// is by then fully in memory. fiber.Config.BodyLimit is what bounds the read
+// from the socket, at 4 MiB by default -- set the two together, or a hardened
+// n here promises a bound the server does not have. A streamed body is read
+// under the smaller of n and BodyLimit, and a body over either is answered
+// 413 by this package.
 // The body is read as sent: a Content-Encoding one is not decompressed, as it
 // is not by gqlhttp.
 func WithMaxBodyBytes(n int64) Option { return func(c *config) { c.maxBody = n } }
@@ -112,7 +124,7 @@ func WithCSRFPrevention(enabled bool, headers ...string) Option {
 	return func(c *config) {
 		c.csrf = enabled
 		if len(headers) > 0 {
-			c.csrfHeaders = headers
+			c.csrfHeaders = slices.Clone(headers)
 		}
 	}
 }
@@ -250,7 +262,7 @@ func newConfig(opts ...Option) *config {
 	c := &config{
 		maxBody:      1 << 20,
 		csrf:         true,
-		csrfHeaders:  DefaultCSRFHeaders,
+		csrfHeaders:  slices.Clone(DefaultCSRFHeaders),
 		keepAlive:    15 * time.Second,
 		initTimeout:  10 * time.Second,
 		pingInterval: 20 * time.Second,

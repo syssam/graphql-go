@@ -12,6 +12,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/vektah/gqlparser/v2/ast"
@@ -29,7 +30,13 @@ const (
 
 // DefaultCSRFHeaders are the headers whose presence marks a request as one
 // that required a CORS preflight. Any of them satisfies the CSRF check.
-var DefaultCSRFHeaders = httpreq.DefaultCSRFHeaders
+//
+// Each transport package holds its own copy, and a handler copies it when it is
+// built: these were one backing array shared with every other transport, so
+// setting an element here changed the check in all of them, including
+// handlers already serving. Reassigning the variable before building a handler
+// still sets that package's default.
+var DefaultCSRFHeaders = slices.Clone(httpreq.DefaultCSRFHeaders)
 
 // Handler serves GraphQL requests over HTTP.
 type Handler struct {
@@ -46,6 +53,8 @@ type Handler struct {
 type Option func(*Handler)
 
 // WithMaxBodyBytes limits the size of request bodies. The default is 1 MiB.
+// Zero is a limit of zero bytes, refusing every non-empty body, not the
+// absence of one -- unlike gqlws.WithReadLimit, where zero is no limit.
 func WithMaxBodyBytes(n int64) Option { return func(h *Handler) { h.maxBody = n } }
 
 // WithBatching accepts JSON arrays of requests with at most maxEntries entries,
@@ -60,7 +69,7 @@ func WithCSRFPrevention(enabled bool, headers ...string) Option {
 	return func(h *Handler) {
 		h.csrf = enabled
 		if len(headers) > 0 {
-			h.csrfHeaders = headers
+			h.csrfHeaders = slices.Clone(headers)
 		}
 	}
 }
@@ -79,7 +88,7 @@ func New(exec *graphql.Executor, opts ...Option) *Handler {
 		exec:        exec,
 		maxBody:     1 << 20,
 		csrf:        true,
-		csrfHeaders: DefaultCSRFHeaders,
+		csrfHeaders: slices.Clone(DefaultCSRFHeaders),
 	}
 	for _, o := range opts {
 		o(h)
@@ -96,7 +105,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// status of a request error. A cache keyed on the URL alone would hand one
 	// client the answer negotiated for another.
 	w.Header().Add("Vary", "Accept")
-	mediaType, ok := httpreq.Negotiate(r.Header.Get("Accept"))
+	mediaType, ok := httpreq.Negotiate(httpreq.Accept(r.Header))
 	if !ok {
 		h.writeError(w, mediaType, http.StatusNotAcceptable, "Accept header does not allow %s or %s.", MediaTypeGraphQLResponse, MediaTypeJSON)
 		return
@@ -198,8 +207,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// refuseOverGET answers a GET that named anything but a query.
+// refuseOverGET answers a GET that named anything but a query. RFC 9110
+// requires Allow on a 405, and it names POST alone although this URL serves
+// GET: POST is the method that would take the operation refused, and listing
+// GET would invite the client to send the same request again. graphql-http
+// answers this refusal the same way.
 func (h *Handler) refuseOverGET(w http.ResponseWriter, mediaType string, kind ast.Operation) {
+	w.Header().Set("Allow", http.MethodPost)
 	h.writeError(w, mediaType, http.StatusMethodNotAllowed, "%v", httpreq.NotQueryOverGET(kind))
 }
 

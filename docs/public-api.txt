@@ -408,7 +408,7 @@ transport/gqlfiber: func WithWriteTimeout(d time.Duration) Option
 transport/gqlfiber: type ConnectFunc = gqlwsproto.ConnectFunc
 transport/gqlfiber: type Option func(*config)
 transport/gqlfiber: type UpgradeConn interface { Headers(key string, defaultValue ...string) string Cookies(key string, defaultValue ...string) string Query(key string, defaultValue ...string) string Params(key string, defaultValue ...string) string Locals(key string, value ...any) any IP() string }
-transport/gqlfiber: var DefaultCSRFHeaders = httpreq.DefaultCSRFHeaders -> var DefaultCSRFHeaders = []string{ "GraphQL-Require-Preflight", "Apollo-Require-Preflight", "X-Requested-With", }
+transport/gqlfiber: var DefaultCSRFHeaders = slices.Clone(httpreq.DefaultCSRFHeaders)
 transport/gqlhttp: const MediaTypeGraphQLResponse = httpreq.MediaTypeGraphQLResponse -> const MediaTypeGraphQLResponse = "application/graphql-response+json"
 transport/gqlhttp: const MediaTypeJSON = httpreq.MediaTypeJSON -> const MediaTypeJSON = "application/json"
 transport/gqlhttp: func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request)
@@ -420,7 +420,7 @@ transport/gqlhttp: func WithMaxBodyBytes(n int64) Option
 transport/gqlhttp: func WithPersistedQueries(cache apq.Cache) Option
 transport/gqlhttp: type Handler struct { }
 transport/gqlhttp: type Option func(*Handler)
-transport/gqlhttp: var DefaultCSRFHeaders = httpreq.DefaultCSRFHeaders -> var DefaultCSRFHeaders = []string{ "GraphQL-Require-Preflight", "Apollo-Require-Preflight", "X-Requested-With", }
+transport/gqlhttp: var DefaultCSRFHeaders = slices.Clone(httpreq.DefaultCSRFHeaders)
 transport/gqlmux: func New(exec *graphql.Executor, opts ...Option) http.Handler
 transport/gqlmux: func WithCSRFPrevention(enabled bool, headers ...string) Option
 transport/gqlmux: func WithDrain(d *drain.Drain) Option
@@ -446,7 +446,7 @@ transport/gqlsse: func WithPersistedQueries(cache apq.Cache) Option
 transport/gqlsse: func WithWriteTimeout(d time.Duration) Option
 transport/gqlsse: type Handler struct { }
 transport/gqlsse: type Option func(*Handler)
-transport/gqlsse: var DefaultCSRFHeaders = httpreq.DefaultCSRFHeaders -> var DefaultCSRFHeaders = []string{ "GraphQL-Require-Preflight", "Apollo-Require-Preflight", "X-Requested-With", }
+transport/gqlsse: var DefaultCSRFHeaders = slices.Clone(httpreq.DefaultCSRFHeaders)
 transport/gqlws: const StatusBadRequest = gqlwsproto.StatusBadRequest -> const StatusBadRequest = 4400
 transport/gqlws: const StatusForbidden = gqlwsproto.StatusForbidden -> const StatusForbidden = 4403
 transport/gqlws: const StatusGoingAway = gqlwsproto.StatusGoingAway -> const StatusGoingAway = 1001

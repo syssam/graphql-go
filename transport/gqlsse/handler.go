@@ -15,6 +15,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,7 +36,13 @@ const MediaTypeGraphQLResponse = "application/graphql-response+json"
 
 // DefaultCSRFHeaders are the headers whose presence marks a request as one
 // that required a CORS preflight.
-var DefaultCSRFHeaders = httpreq.DefaultCSRFHeaders
+//
+// Each transport package holds its own copy, and a handler copies it when it is
+// built: these were one backing array shared with every other transport, so
+// setting an element here changed the check in all of them, including
+// handlers already serving. Reassigning the variable before building a handler
+// still sets that package's default.
+var DefaultCSRFHeaders = slices.Clone(httpreq.DefaultCSRFHeaders)
 
 // Handler streams GraphQL operations over Server-Sent Events.
 type Handler struct {
@@ -55,6 +62,8 @@ type Handler struct {
 type Option func(*Handler)
 
 // WithMaxBodyBytes limits the size of request bodies. The default is 1 MiB.
+// Zero is a limit of zero bytes, refusing every non-empty body, not the
+// absence of one -- unlike gqlws.WithReadLimit, where zero is no limit.
 func WithMaxBodyBytes(n int64) Option { return func(h *Handler) { h.maxBody = n } }
 
 // WithCSRFPrevention controls the check that rejects requests a browser could
@@ -65,7 +74,7 @@ func WithCSRFPrevention(enabled bool, headers ...string) Option {
 	return func(h *Handler) {
 		h.csrf = enabled
 		if len(headers) > 0 {
-			h.csrfHeaders = headers
+			h.csrfHeaders = slices.Clone(headers)
 		}
 	}
 }
@@ -124,7 +133,7 @@ func New(exec *graphql.Executor, opts ...Option) *Handler {
 		exec:        exec,
 		maxBody:     1 << 20,
 		csrf:        true,
-		csrfHeaders: DefaultCSRFHeaders,
+		csrfHeaders: slices.Clone(DefaultCSRFHeaders),
 		keepAlive:   15 * time.Second,
 
 		writeTimeout: 10 * time.Second,
@@ -143,7 +152,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Whether this is a stream or a 406 is decided by Accept, and behind
 	// gqlmux so is whether the same URL answers with JSON instead.
 	w.Header().Add("Vary", "Accept")
-	if !httpreq.AcceptsEventStream(r.Header.Get("Accept")) {
+	if !httpreq.AcceptsEventStream(httpreq.Accept(r.Header)) {
 		h.writeError(w, http.StatusNotAcceptable, "Accept header does not allow %s.", MediaTypeEventStream)
 		return
 	}
@@ -252,10 +261,13 @@ func (h *Handler) single(w http.ResponseWriter, r *http.Request, req *graphql.Re
 		h.logWrite(err)
 		return
 	}
-	h.flushed(rc)
+	_ = h.flushed(rc)
 }
 
+// refuseMutationOverGET answers with the Allow RFC 9110 requires of a 405;
+// see gqlhttp's refuseOverGET for why it names POST alone.
 func (h *Handler) refuseMutationOverGET(w http.ResponseWriter) {
+	w.Header().Set("Allow", http.MethodPost)
 	h.writeError(w, http.StatusMethodNotAllowed, "%v", httpreq.ErrMutationOverGET)
 }
 
@@ -286,7 +298,9 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request, req *graphql
 	out := h.timed(w, rc)
 	out.Arm()
 	h.beginStream(w)
-	h.flushed(rc)
+	if !h.flushed(rc) {
+		return
+	}
 
 	var idle <-chan time.Time
 	if h.keepAlive > 0 {
@@ -311,7 +325,7 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request, req *graphql
 					h.logWrite(err)
 					return
 				}
-				h.flushed(rc)
+				_ = h.flushed(rc)
 				return
 			}
 			err := h.writeNext(out, resp)
@@ -322,14 +336,18 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request, req *graphql
 				h.logWrite(err)
 				return
 			}
-			h.flushed(rc)
+			if !h.flushed(rc) {
+				return
+			}
 		case <-idle:
 			out.Arm()
 			if _, err := out.WriteString(":\n\n"); err != nil {
 				h.logWrite(err)
 				return
 			}
-			h.flushed(rc)
+			if !h.flushed(rc) {
+				return
+			}
 		case <-h.drain.Closing():
 			// No complete: it would tell the client the subscription ended
 			// for good, where ending the response makes it reconnect.
@@ -419,17 +437,20 @@ func (h *Handler) writeComplete(w io.Writer) error {
 	return err
 }
 
-func (h *Handler) flush(rc *http.ResponseController) {
-	if err := rc.Flush(); err != nil {
-		h.logger.Warn("gqlsse: flushing stream", "error", err)
-	}
-}
-
-// flushed is flush for a write armWrite gave a deadline: the deadline covers
-// the flush and comes off after it.
-func (h *Handler) flushed(rc *http.ResponseController) {
-	h.flush(rc)
+// flushed flushes a write armWrite gave a deadline, which covers the flush and
+// comes off after it, and reports whether the stream can go on. A failed flush
+// is a peer that is gone, and the stream ends on it, as on gqlfiber, where it
+// is the only disconnect signal: net/http also cancels the request context,
+// but a ResponseWriter that is not net/http's need not. A writer that cannot
+// flush at all is not a failure; its events arrive when it writes them.
+func (h *Handler) flushed(rc *http.ResponseController) bool {
+	err := rc.Flush()
 	h.disarmWrite(rc)
+	if err == nil || errors.Is(err, http.ErrNotSupported) {
+		return true
+	}
+	h.logger.Warn("gqlsse: flushing stream", "error", err)
+	return false
 }
 
 func (h *Handler) logWrite(err error) {

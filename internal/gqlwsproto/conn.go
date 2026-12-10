@@ -194,6 +194,11 @@ type conn struct {
 	slots chan struct{}
 
 	wg sync.WaitGroup
+
+	// pinged is closed when the ping goroutine has returned; nil when there
+	// is none. Not in wg: a drain waits on wg for operations, and the pings
+	// run for as long as the connection does.
+	pinged chan struct{}
 }
 
 func (c *conn) serve() {
@@ -216,6 +221,14 @@ func (c *conn) serve() {
 		c.stopOnDone()
 		c.cancelAll()
 		c.wg.Wait()
+		// The ping goroutine writes too, and the drivers close the descriptor
+		// the moment Serve returns. It is waited for here, after cancelAll
+		// has cancelled the context its write runs under, rather than in
+		// stopPing, which runs first and would wait on a write nothing had
+		// cancelled yet.
+		if c.pinged != nil {
+			<-c.pinged
+		}
 	}()
 
 	stopPing := c.startPings()
@@ -435,6 +448,15 @@ func (c *conn) subscribe(msg InMessage) bool {
 			c.persistedResult(msg.ID, resp)
 			return true
 		}
+	}
+
+	// After resolution, which may be what supplies the text. Without this an
+	// absent or null payload ran as an empty document and the client was told
+	// "Must provide operation name if query contains multiple operations",
+	// where the HTTP handlers answer the same request as a missing query. It
+	// ends the operation, not the connection: the frame itself was well formed.
+	if req.Query == "" {
+		return c.writeError(msg.ID, graphql.Errorf("%s", errMissingQuery)) == nil
 	}
 
 	ctx, cancel := context.WithCancel(c.ctx)
@@ -674,6 +696,11 @@ func (c *conn) writeError(id string, e *graphql.Error) error {
 // equal).
 const fallbackPayload = `{"errors":[{"message":"internal system error"}]}`
 
+// errMissingQuery refuses a subscribe that names no query once persisted
+// queries have had their turn, in httpreq.ErrMissingQuery's words, repeated for
+// the same reason and held equal by TestTheMissingQueryIsTheHTTPHandlers.
+const errMissingQuery = `request is missing the "query" member.`
+
 // internalError is the error sent for a failure whose own text is not for a
 // client: httpreq.InternalError's, repeated for the same reason and held equal
 // by the same test.
@@ -798,14 +825,17 @@ func (c *conn) cancelAll() {
 
 // startPings keeps an idle connection observably alive. It returns a stop
 // function rather than relying on the connection context, so the ticker is
-// released as soon as serve returns.
+// released as soon as serve returns. The goroutine closes c.pinged on its way
+// out, which serve's teardown waits for.
 func (c *conn) startPings() func() {
 	if c.cfg.PingInterval <= 0 {
 		return func() {}
 	}
 	done := make(chan struct{})
+	c.pinged = make(chan struct{})
 	var once sync.Once
 	go func() {
+		defer close(c.pinged)
 		t := time.NewTicker(c.cfg.PingInterval)
 		defer t.Stop()
 		for {

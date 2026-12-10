@@ -2,6 +2,7 @@ package gqlfiber
 
 import (
 	"context"
+	"net"
 	"net/url"
 	"path"
 	"strings"
@@ -124,6 +125,12 @@ func (s *fastSocket) deadline() time.Time {
 func (s *fastSocket) Write(_ context.Context, data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Once Close has run, or a write failed and closed it, there is no
+	// connection to write to. Setting a deadline and framing a message into
+	// it would fail anyway, later and less legibly.
+	if s.closed {
+		return net.ErrClosed
+	}
 	if err := s.conn.SetWriteDeadline(s.deadline()); err != nil {
 		return err
 	}

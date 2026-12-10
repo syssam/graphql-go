@@ -2,6 +2,7 @@ package httpreq
 
 import (
 	"mime"
+	"net/http"
 	"strconv"
 	"strings"
 )
@@ -97,6 +98,18 @@ func weigh(accept, mediaType string) (q float64, explicit bool) {
 		}
 	}
 	return 0, false
+}
+
+// Accept is the request's Accept header as one list. RFC 9110 5.3 makes a
+// header sent on several lines the same as one line joining them with commas,
+// and Header.Get reads only the first: a client that put the acceptable type
+// on a second line was refused 406.
+func Accept(h http.Header) string {
+	values := h.Values("Accept")
+	if len(values) == 1 {
+		return values[0]
+	}
+	return strings.Join(values, ", ")
 }
 
 // MediaTypeEventStream is the type of a Server-Sent Events response.

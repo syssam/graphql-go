@@ -44,7 +44,7 @@ func New(exec *graphql.Executor, opts ...Option) fiber.Handler {
 func (h *handler) serve(c fiber.Ctx) error {
 	// As in gqlhttp: the answer depends on Accept, so a cache must key on it.
 	c.Vary("Accept")
-	mediaType, ok := httpreq.Negotiate(c.Get("Accept"))
+	mediaType, ok := httpreq.Negotiate(accept(c))
 	if !ok {
 		h.writeError(c, mediaType, http.StatusNotAcceptable, "Accept header does not allow %s or %s.", MediaTypeGraphQLResponse, MediaTypeJSON)
 		return nil
@@ -102,7 +102,7 @@ func (h *handler) serve(c fiber.Ctx) error {
 	case http.MethodPost:
 		var status int
 		var err error
-		reqs, batch, status, err = h.parsePOST(src, &ct)
+		reqs, batch, status, err = h.parsePOST(src, &ct, bodyLimit(c, h.maxBody))
 		if err != nil {
 			h.writeError(c, mediaType, status, "%v", err)
 			return nil
@@ -147,8 +147,10 @@ func (h *handler) serve(c fiber.Ctx) error {
 	return nil
 }
 
-// refuseOverGET answers a GET that named anything but a query.
+// refuseOverGET answers a GET that named anything but a query, with the Allow
+// RFC 9110 requires of a 405; see gqlhttp's for why it names POST alone.
 func (h *handler) refuseOverGET(c fiber.Ctx, mediaType string, kind ast.Operation) {
+	c.Set("Allow", http.MethodPost)
 	h.writeError(c, mediaType, http.StatusMethodNotAllowed, "%v", httpreq.NotQueryOverGET(kind))
 }
 
@@ -194,12 +196,12 @@ func (h *handler) writeGraphQLError(c fiber.Ctx, mediaType string, resp *graphql
 
 // parsePOST reads and decodes the body. The returned status applies when err
 // is non-nil.
-func (h *handler) parsePOST(src httpreq.Source, ct *httpreq.ContentType) (reqs []*graphql.Request, batch bool, status int, err error) {
+func (h *handler) parsePOST(src httpreq.Source, ct *httpreq.ContentType, limit int64) (reqs []*graphql.Request, batch bool, status int, err error) {
 	if err := httpreq.RequireJSONBody(src, ct); err != nil {
 		return nil, false, http.StatusUnsupportedMediaType, err
 	}
 
-	body, status, err := httpreq.ReadBody(src, h.maxBody)
+	body, status, err := httpreq.ReadBody(src, limit)
 	if err != nil {
 		return nil, false, status, err
 	}

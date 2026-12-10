@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -578,9 +579,9 @@ func TestEquivalence(t *testing.T) {
 			[]gqlsse.Option{gqlsse.WithPersistedQueries(store)},
 			[]gqlfiber.Option{gqlfiber.WithPersistedQueries(store)},
 		)
-		// The query text is what a safelist refuses; an unknown hash alone is
-		// still answered PersistedQueryNotFound, so it would not reach the
-		// branch under test.
+		// The query text is what a safelist refuses. An unknown hash alone is
+		// refused with the same code, but by the id lookup, before the text is
+		// read, so it would not reach the branch under test.
 		ext := url.QueryEscape(`{"persistedQuery":{"version":1,"sha256Hash":"` +
 			apq.Hash(`{ hello }`) + `"}}`)
 		const want = `{"errors":[{"message":"PersistedQueryNotInList","extensions":{"code":"PERSISTED_QUERY_NOT_IN_LIST"}}]}`
@@ -815,6 +816,77 @@ func TestEquivalence(t *testing.T) {
 			http.StatusOK, `{"data":{"hello":"world"}}`)
 		assertEqualAcross(t, servers, sseFamily, http.MethodGet, "/graphql?query="+url.QueryEscape(`{ hello }`), headers, "",
 			http.StatusOK, "event: next\ndata: {\"data\":{\"hello\":\"world\"}}\n\nevent: complete\ndata:")
+	})
+
+	// RFC 9110 15.5.6: a 405 MUST carry Allow. Both halves of the GET refusal
+	// answer 405 and neither said which method would do; POST is the one that
+	// takes the operation that was refused. GET is left out although the URL
+	// serves it, because listing it invites the client to send this request
+	// again -- graphql-http answers the same refusal with "Allow: POST".
+	t.Run("a 405 for a mutation over GET names POST in Allow", func(t *testing.T) {
+		servers := newEquivServersWithExecutor(t, func(t *testing.T) *graphql.Executor {
+			t.Helper()
+			return newInterceptedExecutor(t, new(atomic.Int64), func(req *graphql.Request) {
+				if req.Extensions["docId"] == "m1" {
+					req.Query = `mutation { bump }`
+				}
+			})
+		})
+		for _, path := range []string{
+			"/graphql?query=mutation%7Bbump%7D",
+			"/graphql?query=" + url.QueryEscape(`{ hello }`) + "&extensions=" + url.QueryEscape(`{"docId":"m1"}`),
+		} {
+			for _, name := range transportNames {
+				req, err := http.NewRequest(http.MethodGet, servers[name]+path, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Header.Set("GraphQL-Require-Preflight", "1")
+				resp, err := equivClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = resp.Body.Close()
+				if resp.StatusCode != http.StatusMethodNotAllowed || resp.Header.Get("Allow") != http.MethodPost {
+					t.Errorf("%s %s: %d Allow=%q, want 405 Allow=%q", name, path, resp.StatusCode, resp.Header.Get("Allow"), http.MethodPost)
+				}
+			}
+		}
+	})
+
+	// RFC 9110 5.3: a header sent on several lines is one comma-separated
+	// list. Every handler read the first line only, so an acceptable type on
+	// the second was refused 406 -- and on gqlfiber, which reads fasthttp's
+	// value, the answer could differ again.
+	t.Run("an Accept split over two lines is one list", func(t *testing.T) {
+		servers := newEquivServers(t, nil, nil, nil)
+		const path = "/graphql?query=%7Bhello%7D"
+		for _, lines := range [][]string{
+			{"text/html", "application/json, text/event-stream"},
+			{"application/json, text/event-stream", "text/html"},
+		} {
+			for _, name := range transportNames {
+				req, err := http.NewRequest(http.MethodGet, servers[name]+path, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				req.Header["Accept"] = lines
+				req.Header.Set("GraphQL-Require-Preflight", "1")
+				resp, err := equivClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				b, _ := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+				want := `{"data":{"hello":"world"}}`
+				if slices.Contains(sseFamily, name) {
+					want = "event: next\ndata: {\"data\":{\"hello\":\"world\"}}\n\nevent: complete\ndata:"
+				}
+				if got := strings.TrimSpace(string(b)); resp.StatusCode != http.StatusOK || got != want {
+					t.Errorf("%s Accept %q: %d %s, want 200 %s", name, lines, resp.StatusCode, got, want)
+				}
+			}
+		}
 	})
 }
 
