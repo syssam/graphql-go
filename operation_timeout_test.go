@@ -113,7 +113,7 @@ func TestOperationTimeoutEndsResolver(t *testing.T) {
 // the executor's checkpoint, which must also say timeout.
 func TestOperationTimeoutStopsLaterFields(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f, e := newTimeoutExecutor(t, WithMaxConcurrency(0), WithOperationTimeout(50*time.Millisecond))
+		f, e := newTimeoutExecutor(t, WithConcurrentResolvers(0), WithOperationTimeout(50*time.Millisecond))
 		resp := run(t, e, `{ wait after }`, "")
 		if n := f.afters.Load(); n != 0 {
 			t.Fatalf("after resolved %d times past the deadline", n)
@@ -133,7 +133,7 @@ func TestOperationTimeoutStopsLaterFields(t *testing.T) {
 // server's timeout, even when the executor also has one.
 func TestOperationTimeoutLeavesCallerDeadlineAlone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		_, e := newTimeoutExecutor(t, WithMaxConcurrency(0), WithOperationTimeout(time.Second))
+		_, e := newTimeoutExecutor(t, WithConcurrentResolvers(0), WithOperationTimeout(time.Second))
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
 		resp := e.Execute(ctx, &Request{Query: `{ wait after }`})

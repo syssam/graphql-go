@@ -15,7 +15,7 @@ func FuzzExecute(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	e := NewExecutor(s, WithMaxConcurrency(4))
+	e := NewExecutor(s, WithConcurrentResolvers(4))
 
 	seeds := []struct{ query, vars string }{
 		{`{ me { id name friends { id } } }`, ``},

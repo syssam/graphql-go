@@ -249,6 +249,7 @@ graphql: func TypeResolver[T any](fn func(T) string) AbstractOption
 graphql: func Union[T any](name string, opts ...AbstractOption) SchemaOption
 graphql: func Validate(src Source, opts ...SchemaOption) error
 graphql: func WithAuthorizer(a Authorizer) ExecutorOption
+graphql: func WithConcurrentResolvers(n int) ExecutorOption
 graphql: func WithErrorPresenter(p ErrorPresenter) ExecutorOption
 graphql: func WithFieldInterceptor(is ...FieldInterceptor) ExecutorOption
 graphql: func WithFieldObserver(o ...FieldObserver) ExecutorOption

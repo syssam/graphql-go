@@ -317,8 +317,8 @@ Concurrency costs the tail far more than the median:
 | 20 | 12.8us | 1.69ms | 125.6us | 5.00ms |
 
 At 20 callers on 20 cores the machine is saturated *twice over*: each request
-also schedules its own fields concurrently, up to `WithMaxConcurrency`, which
-defaults to 4 x GOMAXPROCS. Twenty concurrent callers is not twenty cores of
+also schedules its own resolver fields concurrently, one goroutine each, under
+`WithConcurrentResolvers` (on by default, budget 4 x GOMAXPROCS, never a wait). Twenty concurrent callers is not twenty cores of
 work, and the p99 says so. Treat the single-caller column as the engine's
 latency and the rest as this machine under load.
 

@@ -59,7 +59,7 @@ func TestStatsReportsConcurrency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := NewExecutor(s, WithMaxConcurrency(3))
+	e := NewExecutor(s, WithConcurrentResolvers(3))
 	if got := e.Stats(); got.ConcurrencyLimit != 3 || got.ConcurrencyInUse != 0 {
 		t.Fatalf("idle stats = %+v, want limit 3 and nothing in use", got)
 	}
@@ -79,9 +79,23 @@ func TestStatsReportsConcurrency(t *testing.T) {
 }
 
 func TestStatsWithoutConcurrency(t *testing.T) {
-	_, e := newFixtureExecutor(t, WithMaxConcurrency(0))
+	_, e := newFixtureExecutor(t, WithConcurrentResolvers(0))
 	if got := e.Stats(); got.ConcurrencyLimit != 0 || got.ConcurrencyInUse != 0 {
 		t.Fatalf("stats = %+v with concurrency disabled, want zeroes", got)
+	}
+}
+
+// WithMaxConcurrency stays one release as a deprecated alias, and it must
+// configure exactly what WithConcurrentResolvers does: the reported budget,
+// and whether concurrent resolution is on at all (sem nil or not).
+func TestWithMaxConcurrencyIsWithConcurrentResolvers(t *testing.T) {
+	for _, n := range []int{0, 1, 7} {
+		_, alias := newFixtureExecutor(t, WithMaxConcurrency(n)) //nolint:staticcheck // the deprecated alias is what is under test
+		_, named := newFixtureExecutor(t, WithConcurrentResolvers(n))
+		if alias.Stats().ConcurrencyLimit != named.Stats().ConcurrencyLimit || (alias.sem == nil) != (named.sem == nil) {
+			t.Errorf("n=%d: alias limit %d (sem nil %v), named limit %d (sem nil %v)", n,
+				alias.Stats().ConcurrencyLimit, alias.sem == nil, named.Stats().ConcurrencyLimit, named.sem == nil)
+		}
 	}
 }
 

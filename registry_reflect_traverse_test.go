@@ -18,7 +18,7 @@ import (
 // concurrency the list is drained first, and drainList's callback always
 // returns true because draining has to see every element. A test that puts a
 // Resolve field under the list therefore measures the drain and proves
-// nothing about the early exit, because WithMaxConcurrency defaults to
+// nothing about the early exit, because WithConcurrentResolvers defaults to
 // GOMAXPROCS*4 and the deeply-schedulable path is live unless the fields
 // beneath the list are pure. Both tests below use pure fields for that reason.
 

@@ -788,7 +788,7 @@ func TestInstanceOutcomesFollowTheirRowsPastSkippedElements(t *testing.T) {
 				if err != nil {
 					t.Fatalf("NewSchema: %v", err)
 				}
-				e := NewExecutor(s, WithObjectAuthorizer(policy), WithMaxConcurrency(8))
+				e := NewExecutor(s, WithObjectAuthorizer(policy), WithConcurrentResolvers(8))
 				resp := run(t, e, query, "")
 
 				if got := strings.Join(checked, ","); got != "c1,c2,c3" {
@@ -852,7 +852,7 @@ func TestObjectAuthorizerIsCalledConcurrentlyWithinOneRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSchema: %v", err)
 	}
-	e := NewExecutor(s, WithObjectAuthorizer(policy), WithMaxConcurrency(8))
+	e := NewExecutor(s, WithObjectAuthorizer(policy), WithConcurrentResolvers(8))
 	resp := run(t, e, `{ left { id } right { id } }`, "")
 	expectData(t, resp, `{"left":[{"id":"c1"}],"right":[{"id":"c1"}]}`)
 }

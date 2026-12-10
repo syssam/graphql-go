@@ -243,7 +243,7 @@ and `graphql.SelectionFrom`; `graphql.OperationFrom` exposes the operation,
 variables, complexity, depth and cost. `SetExtension` writes response-level
 metadata (tracing ids, rate-limit windows).
 
-Executor options follow the gRPC style: `WithMaxConcurrency`, `WithPlanCache`,
+Executor options follow the gRPC style: `WithConcurrentResolvers`, `WithPlanCache`,
 `WithPlanCacheBytes` (bound the cache by what its documents hold -- query text, parsed form and compiled plans -- 64 MiB by default),
 `WithErrorPresenter`, `WithRecover`, typed interceptors, `WithFieldObserver` (watch every
 field, pure ones included, without the type-erased path a field interceptor forces), plus production

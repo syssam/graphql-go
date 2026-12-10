@@ -69,7 +69,7 @@ func benchApp(b *testing.B, orders int, extra ...graphql.ExecutorOption) (*graph
 //	go test -run '^$' -bench OrderHistoryPage -benchmem
 func BenchmarkOrderHistoryPage(b *testing.B) {
 	b.Run("concurrent", func(b *testing.B) { benchOrderHistory(b) })
-	b.Run("inline", func(b *testing.B) { benchOrderHistory(b, graphql.WithMaxConcurrency(0)) })
+	b.Run("inline", func(b *testing.B) { benchOrderHistory(b, graphql.WithConcurrentResolvers(0)) })
 }
 
 func benchOrderHistory(b *testing.B, extra ...graphql.ExecutorOption) {

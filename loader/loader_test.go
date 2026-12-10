@@ -544,7 +544,7 @@ func TestLoaderResponseLimitDoesNotStrandWave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := graphql.NewExecutor(s, graphql.WithMaxConcurrency(4), graphql.WithMaxResponseBytes(8<<10))
+	e := graphql.NewExecutor(s, graphql.WithConcurrentResolvers(4), graphql.WithMaxResponseBytes(8<<10))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

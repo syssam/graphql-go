@@ -42,7 +42,7 @@ func collectInts(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 
 func TestObserveExecutorReportsStats(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	e := graphql.NewExecutor(newSchema(t, make(chan int)), graphql.WithMaxConcurrency(7))
+	e := graphql.NewExecutor(newSchema(t, make(chan int)), graphql.WithConcurrentResolvers(7))
 
 	reg, err := gqlotel.ObserveExecutor(e, gqlotel.WithMeterProvider(mp))
 	if err != nil {
@@ -172,8 +172,8 @@ func pointsOf(t *testing.T, reader *sdkmetric.ManualReader, name string) map[str
 func TestObserveTwoExecutorsWithAttributes(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
-	a := graphql.NewExecutor(newSchema(t, make(chan int)), graphql.WithMaxConcurrency(7))
-	b := graphql.NewExecutor(newSchema(t, make(chan int)), graphql.WithMaxConcurrency(5))
+	a := graphql.NewExecutor(newSchema(t, make(chan int)), graphql.WithConcurrentResolvers(7))
+	b := graphql.NewExecutor(newSchema(t, make(chan int)), graphql.WithConcurrentResolvers(5))
 	for name, e := range map[string]*graphql.Executor{"public": a, "admin": b} {
 		if _, err := gqlotel.ObserveExecutor(e, gqlotel.WithMeterProvider(mp),
 			gqlotel.WithAttributes(attribute.String("graphqlgo.executor.name", name))); err != nil {

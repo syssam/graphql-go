@@ -171,7 +171,7 @@ ended for good instead of reconnecting.
   is 1.25 KB per type where the synthetic one used to set the cap was 0.79. If
   your responses routinely pass 15 MB, [`performance.md`](performance.md) has
   the numbers to raise it against.
-- **Goroutines grow with the request, not with `WithMaxConcurrency`.** Every
+- **Goroutines grow with the request, not with `WithConcurrentResolvers`.** Every
   concurrently scheduled field and list element runs on its own goroutine, so
   a resolver returning 10 000 elements with resolver fields starts 10 000. The
   option is a slot budget that `Stats` reports, and a task never waits for a
@@ -317,7 +317,7 @@ that are killed at `GOMAXPROCS=20` survive at 4 and at 2:
 | 4 | 4 | survives, peak heap 211 MB |
 | 2 | 2 | survives, peak heap 209 MB |
 
-`WithMaxConcurrency` does not bound fan-out (see "Goroutines grow with the
+`WithConcurrentResolvers` does not bound fan-out (see "Goroutines grow with the
 request" above), so capping CPU does not cap how much response is live at once:
 bound that with `WithQueryCost`, `WithMaxComplexity` and `WithMaxResponseBytes`.
 **Many CPUs with little memory is still the dangerous combination**, and it is the one a

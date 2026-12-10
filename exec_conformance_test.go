@@ -206,7 +206,7 @@ func TestExecQueryConcurrency(t *testing.T) {
 		t.Fatalf("resolvers did not run concurrently: %v", d)
 	}
 
-	_, serial := newFixtureExecutor(t, WithMaxConcurrency(0))
+	_, serial := newFixtureExecutor(t, WithConcurrentResolvers(0))
 	start = time.Now()
 	resp = run(t, serial, `{ a: slow(ms: 30) b: slow(ms: 30) }`, "")
 	expectData(t, resp, `{"a":30,"b":30}`)
@@ -216,7 +216,7 @@ func TestExecQueryConcurrency(t *testing.T) {
 }
 
 func TestExecConcurrencyInlineFallback(t *testing.T) {
-	_, e := newFixtureExecutor(t, WithMaxConcurrency(1))
+	_, e := newFixtureExecutor(t, WithConcurrentResolvers(1))
 	resp := run(t, e, `{ a: slow(ms: 5) b: slow(ms: 5) users { friends { id fail } } }`, "")
 	if len(resp.Errors) == 0 || string(resp.Data) != `null` {
 		t.Fatalf("expected bubbled failure, got %s %s", resp.Data, errorsJSON(resp.Errors))
@@ -503,7 +503,7 @@ type Query { ok: String! }`),
 // query with nothing to bound it.
 func TestExecCancellationIsReportedOnce(t *testing.T) {
 	for _, concurrency := range []int{0, 8} {
-		_, e := newFixtureExecutor(t, WithMaxConcurrency(concurrency))
+		_, e := newFixtureExecutor(t, WithConcurrentResolvers(concurrency))
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		resp := e.Execute(ctx, &Request{Query: `{ a: failNullable b: failNullable c: failNullable d: panics }`})

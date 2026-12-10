@@ -257,7 +257,7 @@ each other rather than separately: the same policy on the same rows must not aut
 differently because a client asked for one more field. Two things that cost time here and are
 worth not rediscovering:
 
-- **The concurrent path also needs `WithMaxConcurrency`.** Without a concurrency budget
+- **The concurrent path also needs `WithConcurrentResolvers`.** Without a concurrency budget
   `st.e.sem` is nil, `writeListGuarded` never routes into `writeListConcurrent`, and a test
   meaning to compare the two paths quietly runs the serial one twice — it passes, and proves
   nothing.

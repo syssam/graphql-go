@@ -81,7 +81,7 @@ func expectErrorLimit(t *testing.T, errs []*Error, limit int) {
 // TestMaxErrorsTruncatesFieldErrors: the data is untouched — every row still
 // nulls its failed field — and only the errors list is cut.
 func TestMaxErrorsTruncatesFieldErrors(t *testing.T) {
-	_, e := newErrLimitExecutor(t, 50, WithMaxConcurrency(0), WithMaxErrors(10))
+	_, e := newErrLimitExecutor(t, 50, WithConcurrentResolvers(0), WithMaxErrors(10))
 	resp := run(t, e, `{ rows { bad } }`, "")
 	expectErrorLimit(t, resp.Errors, 10)
 	if got := strings.Count(string(resp.Data), `{"bad":null}`); got != 50 {
@@ -93,7 +93,7 @@ func TestMaxErrorsTruncatesFieldErrors(t *testing.T) {
 // and the limit still holds exactly rather than overshooting by however many
 // raced past a check.
 func TestMaxErrorsIsExactUnderConcurrency(t *testing.T) {
-	_, e := newErrLimitExecutor(t, 200, WithMaxConcurrency(16), WithMaxErrors(10))
+	_, e := newErrLimitExecutor(t, 200, WithConcurrentResolvers(16), WithMaxErrors(10))
 	for range 20 {
 		resp := run(t, e, `{ rows { bad } }`, "")
 		expectErrorLimit(t, resp.Errors, 10)
@@ -108,7 +108,7 @@ func TestMaxErrorsSkipsWorkPastTheLimit(t *testing.T) {
 		presented.Add(1)
 		return DefaultErrorPresenter(ctx, err)
 	}
-	_, e := newErrLimitExecutor(t, 50, WithMaxConcurrency(0), WithMaxErrors(10), WithErrorPresenter(presenter))
+	_, e := newErrLimitExecutor(t, 50, WithConcurrentResolvers(0), WithMaxErrors(10), WithErrorPresenter(presenter))
 	run(t, e, `{ rows { bad } }`, "")
 	if got := presented.Load(); got != 10 {
 		t.Fatalf("presenter ran %d times for 50 errors under a limit of 10, want 10", got)
@@ -118,7 +118,7 @@ func TestMaxErrorsSkipsWorkPastTheLimit(t *testing.T) {
 // TestMaxErrorsKeepsEngineErrors: an error that says why the request stopped
 // must reach the client even when field errors have already filled the list.
 func TestMaxErrorsKeepsEngineErrors(t *testing.T) {
-	f, e := newErrLimitExecutor(t, 50, WithMaxConcurrency(0), WithMaxErrors(5))
+	f, e := newErrLimitExecutor(t, 50, WithConcurrentResolvers(0), WithMaxErrors(5))
 	f.cancelAt = 20
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -159,7 +159,7 @@ func TestMaxErrorsTruncatesRequestErrors(t *testing.T) {
 }
 
 func TestMaxErrorsZeroIsUnlimited(t *testing.T) {
-	_, e := newErrLimitExecutor(t, 50, WithMaxConcurrency(0), WithMaxErrors(0))
+	_, e := newErrLimitExecutor(t, 50, WithConcurrentResolvers(0), WithMaxErrors(0))
 	if got := len(run(t, e, `{ rows { bad } }`, "").Errors); got != 50 {
 		t.Fatalf("got %d errors with no limit, want 50", got)
 	}
@@ -200,7 +200,7 @@ func TestMaxErrorsKeepsWhyTheRequestStopped(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				opts := append([]ExecutorOption{WithMaxConcurrency(0), WithMaxErrors(5)}, tc.opts...)
+				opts := append([]ExecutorOption{WithConcurrentResolvers(0), WithMaxErrors(5)}, tc.opts...)
 				_, e := newErrLimitExecutor(t, 50, opts...)
 				ctx, cancel := tc.ctx()
 				defer cancel()

@@ -140,7 +140,7 @@ func TestResponseLimitExactBoundary(t *testing.T) {
 // TestResponseLimitReplacesErrors pins the failure shape: the field error from
 // failNullable points into data that no longer exists, so it must not survive.
 func TestResponseLimitReplacesErrors(t *testing.T) {
-	_, e := newLimitExecutor(t, WithMaxConcurrency(0), WithMaxResponseBytes(8<<10))
+	_, e := newLimitExecutor(t, WithConcurrentResolvers(0), WithMaxResponseBytes(8<<10))
 	expectTooLarge(t, run(t, e, `{ short failNullable a { items { body } } }`, ""), 8<<10)
 }
 
@@ -148,7 +148,7 @@ func TestResponseLimitReplacesErrors(t *testing.T) {
 // and a post-hoc check: the 1,000 items would be written in full by a check
 // that only looked at the finished response.
 func TestResponseLimitStopsSequentialExecution(t *testing.T) {
-	f, e := newLimitExecutor(t, WithMaxConcurrency(0), WithMaxResponseBytes(8<<10))
+	f, e := newLimitExecutor(t, WithConcurrentResolvers(0), WithMaxResponseBytes(8<<10))
 	expectTooLarge(t, run(t, e, `{ a { items { body } } }`, ""), 8<<10)
 	if n := f.bodies.Load(); n >= 500 {
 		t.Fatalf("wrote %d of 1000 bodies under an 8 KiB limit; execution did not stop early", n)
@@ -159,7 +159,7 @@ func TestResponseLimitStopsSequentialExecution(t *testing.T) {
 // each write into their own sub-writer and nothing reaches the root writer
 // until both finish. Without the shared budget both write all 1,000 items.
 func TestResponseLimitStopsSubWriters(t *testing.T) {
-	f, e := newLimitExecutor(t, WithMaxConcurrency(4), WithMaxResponseBytes(8<<10))
+	f, e := newLimitExecutor(t, WithConcurrentResolvers(4), WithMaxResponseBytes(8<<10))
 	expectTooLarge(t, run(t, e, `{ a { items { body } } b { items { body } } }`, ""), 8<<10)
 	if n := f.bodies.Load(); n >= 1000 {
 		t.Fatalf("wrote %d of 2000 bodies under an 8 KiB limit; sub-writers did not share the budget", n)
@@ -172,19 +172,19 @@ func TestResponseLimitStopsSubWriters(t *testing.T) {
 // in the sub-writers rejected this response at half its size.
 func TestResponseLimitSplicedBytesCountOnce(t *testing.T) {
 	const q = `{ a { items { body } } b { items { body } } short }`
-	_, unlimited := newLimitExecutor(t, WithMaxConcurrency(4))
+	_, unlimited := newLimitExecutor(t, WithConcurrentResolvers(4))
 	want := run(t, unlimited, q, "")
 	if len(want.Errors) != 0 {
 		t.Fatalf("unexpected errors: %s", errorsJSON(want.Errors))
 	}
-	_, e := newLimitExecutor(t, WithMaxConcurrency(4), WithMaxResponseBytes(int64(len(want.Data))))
+	_, e := newLimitExecutor(t, WithConcurrentResolvers(4), WithMaxResponseBytes(int64(len(want.Data))))
 	expectData(t, run(t, e, q, ""), string(want.Data))
 }
 
 // TestResponseLimitUnsetWritesEverything guards the test above against passing
 // for the wrong reason: with no limit the same query really writes every body.
 func TestResponseLimitUnsetWritesEverything(t *testing.T) {
-	f, e := newLimitExecutor(t, WithMaxConcurrency(4))
+	f, e := newLimitExecutor(t, WithConcurrentResolvers(4))
 	resp := run(t, e, `{ a { items { body } } b { items { body } } }`, "")
 	if len(resp.Errors) != 0 {
 		t.Fatalf("unexpected errors: %s", errorsJSON(resp.Errors))
@@ -201,7 +201,7 @@ func TestResponseLimitUnsetWritesEverything(t *testing.T) {
 		t.Fatalf("resolved %d rows with no limit, want 1000", n)
 	}
 
-	f2, e2 := newLimitExecutor(t, WithMaxConcurrency(0), WithMaxResponseBytes(0))
+	f2, e2 := newLimitExecutor(t, WithConcurrentResolvers(0), WithMaxResponseBytes(0))
 	resp3 := run(t, e2, `{ feed { title } }`, "")
 	if len(resp3.Errors) != 0 {
 		t.Fatalf("unexpected errors: %s", errorsJSON(resp3.Errors))
@@ -216,7 +216,7 @@ func TestResponseLimitUnsetWritesEverything(t *testing.T) {
 // pulled from the iterator and written as a skeleton of nulls, and the response
 // grows with the list rather than stopping near the limit.
 func TestResponseLimitStopsNullableTraversal(t *testing.T) {
-	f, e := newLimitExecutor(t, WithMaxConcurrency(0), WithMaxResponseBytes(64<<10))
+	f, e := newLimitExecutor(t, WithConcurrentResolvers(0), WithMaxResponseBytes(64<<10))
 	expectTooLarge(t, run(t, e, `{ feed { title } }`, ""), 64<<10)
 	if n := f.pulls.Load(); n >= 20_000 {
 		t.Fatalf("pulled %d of 200000 notes under a 64 KiB limit; traversal did not stop", n)
@@ -227,7 +227,7 @@ func TestResponseLimitStopsNullableTraversal(t *testing.T) {
 // goroutine each, the case the limit exists for. Without the shared budget
 // every element resolves next.
 func TestResponseLimitStopsConcurrentList(t *testing.T) {
-	f, e := newLimitExecutor(t, WithMaxConcurrency(4), WithMaxResponseBytes(8<<10))
+	f, e := newLimitExecutor(t, WithConcurrentResolvers(4), WithMaxResponseBytes(8<<10))
 	expectTooLarge(t, run(t, e, `{ rows { text next } }`, ""), 8<<10)
 	if n := f.nexts.Load(); n >= 500 {
 		t.Fatalf("resolved %d of 1000 rows under an 8 KiB limit; list elements did not share the budget", n)
@@ -333,7 +333,7 @@ func writeRootUnderLimit(t *testing.T, limit int64, query string, opts ...Execut
 	if err != nil {
 		t.Fatalf("schema: %v", err)
 	}
-	e := NewExecutor(s, append([]ExecutorOption{WithMaxConcurrency(4), WithMaxResponseBytes(limit)}, opts...)...)
+	e := NewExecutor(s, append([]ExecutorOption{WithConcurrentResolvers(4), WithMaxResponseBytes(limit)}, opts...)...)
 	oc, errs := e.prepareOperation(&Request{Query: query}, false)
 	if errs != nil {
 		t.Fatalf("prepare: %s", errorsJSON(errs))

@@ -62,7 +62,7 @@ func ObserveExecutor(e *graphql.Executor, opts ...Option) (metric.Registration, 
 	}
 	limit, err := m.Int64ObservableUpDownCounter("graphqlgo.executor.concurrency.limit",
 		metric.WithUnit("{slot}"),
-		metric.WithDescription("Resolver concurrency slots available, the WithMaxConcurrency bound."))
+		metric.WithDescription("Resolver concurrency slots available, the WithConcurrentResolvers budget."))
 	if err != nil {
 		return nil, err
 	}

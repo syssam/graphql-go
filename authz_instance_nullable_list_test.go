@@ -53,10 +53,10 @@ func newNullableListExecutor(t *testing.T, a ObjectAuthorizer) *Executor {
 		t.Fatalf("NewSchema: %v", err)
 	}
 	// The concurrent list path also needs a concurrency budget: without
-	// WithMaxConcurrency the executor has no semaphore and writeListGuarded
+	// WithConcurrentResolvers the executor has no semaphore and writeListGuarded
 	// never routes into writeListConcurrent, so a test meaning to compare the
 	// two paths would quietly run the serial one twice.
-	return NewExecutor(s, WithObjectAuthorizer(a), WithMaxConcurrency(8))
+	return NewExecutor(s, WithObjectAuthorizer(a), WithConcurrentResolvers(8))
 }
 
 // byID answers each check by the id of the object it carries.

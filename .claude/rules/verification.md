@@ -90,7 +90,7 @@ like if the thing under test were broken:
   0.0% against the function body before acting on it.
 - **A test that measured the drain instead of the traversal.** A guarded-list test put a
   `Resolve` field under the list to make "this element was reached" observable. That made the
-  list deeply schedulable, and `WithMaxConcurrency` defaults to `GOMAXPROCS*4`, so
+  list deeply schedulable, and `WithConcurrentResolvers` defaults to `GOMAXPROCS*4`, so
   `writeList` drained it first through `drainList` -- whose callback always returns true,
   because draining has to see every element. The test passed, the counter counted the drain,
   and the early-exit it was written for never ran. The clue was `-race`, which reported a data

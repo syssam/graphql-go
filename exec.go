@@ -78,18 +78,27 @@ type Executor struct {
 // ExecutorOption configures an Executor.
 type ExecutorOption func(*Executor)
 
-// WithMaxConcurrency sets the slot budget shared by every request's
-// concurrently scheduled fields, which Stats reports as ConcurrencyInUse and
-// ConcurrencyLimit. It does not cap goroutines: each concurrently scheduled
-// field or list element runs on its own goroutine and takes a slot only if
-// one is free, because a field waiting for a slot would hold back the
-// DataLoader wave its siblings are parked in. What bounds the work of one
-// request is its size, so bound that with WithMaxComplexity, WithQueryCost
-// and WithMaxResponseBytes. Zero disables concurrent resolution: every field
-// runs inline, in order. The default is 4 × GOMAXPROCS.
-func WithMaxConcurrency(n int) ExecutorOption {
+// WithConcurrentResolvers turns on concurrent resolution and sets the slot
+// budget it reports. With n > 0, fields bound with Resolve and the elements of
+// a list whose selection has one run on goroutines of their own, and Stats
+// reports the slots held and the budget as ConcurrencyInUse and
+// ConcurrencyLimit. No field ever waits for a slot: a field waiting would hold
+// back the DataLoader wave its siblings are parked in, so a task takes a slot
+// only if one is free and runs either way. The budget is therefore not a cap
+// on goroutines; what bounds one request's work is its size, so bound that
+// with WithMaxComplexity, WithQueryCost and WithMaxResponseBytes. Zero
+// disables concurrent resolution: every field runs inline, in order. The
+// default is 4 × GOMAXPROCS.
+func WithConcurrentResolvers(n int) ExecutorOption {
 	return func(e *Executor) { e.maxConcurrency = n }
 }
+
+// WithMaxConcurrency is the former name of WithConcurrentResolvers. The name
+// promised a bound it never enforced: no field waits for a slot.
+//
+// Deprecated: use WithConcurrentResolvers, which behaves identically. This
+// alias is removed before v1.0.
+func WithMaxConcurrency(n int) ExecutorOption { return WithConcurrentResolvers(n) }
 
 // WithPlanCache sets the number of parsed documents kept in the LRU cache.
 // Zero disables caching. The default is 1024.

@@ -34,7 +34,7 @@ func TestAConcurrentTaskReportsItsBytesBeforeReturning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := NewExecutor(s, WithMaxConcurrency(4), WithMaxResponseBytes(64<<10))
+	e := NewExecutor(s, WithConcurrentResolvers(4), WithMaxResponseBytes(64<<10))
 	resp := run(t, e, `{ rows { big } }`, "")
 	if len(resp.Errors) == 0 || resp.Errors[0].Extensions["code"] != CodeResponseTooLarge {
 		t.Fatalf("errors = %s, want %s", errorsJSON(resp.Errors), CodeResponseTooLarge)
@@ -72,7 +72,7 @@ func TestAConcurrentListStopsDrainingWhenTheRequestEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := NewExecutor(s, WithMaxConcurrency(4)).Execute(ctx, &Request{Query: `{ items { r } }`})
+	resp := NewExecutor(s, WithConcurrentResolvers(4)).Execute(ctx, &Request{Query: `{ items { r } }`})
 	defer resp.Release()
 	if n := pulls.Load(); n > 1000 {
 		t.Errorf("pulled %d elements after the request was cancelled at the tenth", n)
