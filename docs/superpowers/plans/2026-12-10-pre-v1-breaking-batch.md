@@ -1,6 +1,6 @@
 # Pre-v1 breaking batch
 
-**Status:** approved and built 2026-12-10 on branch `review-2026-12`. Two deviations: `WithDrain` applies to SSE and WS only (the plain handler never read it), and generated names also turn an initialism plural into `IDs`/`URLs`, which plain ST1003 does not.
+**Status:** approved and built 2026-12-10 on branch `review-2026-12`. Two deviations: `WithDrain` applies to SSE and WS only (the plain handler never read it), and generated names also turn an initialism plural into `IDs`/`URLs`, which plain ST1003 does not. The `WithMaxConcurrency` alias in item 3 was then removed the same day, since nothing is released.
 
 **Why one batch.** Each item changes what callers compile against. There is no tag, and
 consumers pin commits (the nextapp consumer among them), so each break costs every consumer

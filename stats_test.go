@@ -85,20 +85,6 @@ func TestStatsWithoutConcurrency(t *testing.T) {
 	}
 }
 
-// WithMaxConcurrency stays one release as a deprecated alias, and it must
-// configure exactly what WithConcurrentResolvers does: the reported budget,
-// and whether concurrent resolution is on at all (sem nil or not).
-func TestWithMaxConcurrencyIsWithConcurrentResolvers(t *testing.T) {
-	for _, n := range []int{0, 1, 7} {
-		_, alias := newFixtureExecutor(t, WithMaxConcurrency(n)) //nolint:staticcheck // the deprecated alias is what is under test
-		_, named := newFixtureExecutor(t, WithConcurrentResolvers(n))
-		if alias.Stats().ConcurrencyLimit != named.Stats().ConcurrencyLimit || (alias.sem == nil) != (named.sem == nil) {
-			t.Errorf("n=%d: alias limit %d (sem nil %v), named limit %d (sem nil %v)", n,
-				alias.Stats().ConcurrencyLimit, alias.sem == nil, named.Stats().ConcurrencyLimit, named.sem == nil)
-		}
-	}
-}
-
 // TestStatsCountsSubscriptionOnce pins the unit for a subscription: one plan
 // lookup when it opens, however many events it delivers, since no event
 // looks a plan up again.

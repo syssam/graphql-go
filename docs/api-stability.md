@@ -86,8 +86,9 @@ is documented rather than designed away.
   the wire:
   - **`WithMaxConcurrency` is now `WithConcurrentResolvers`.** The old name
     promised a bound that no field ever waits on. It is also the switch for
-    concurrent resolution, which the new doc says. The old name stays as a
-    `Deprecated:` alias, identical in effect, and is removed before v1.0.
+    concurrent resolution, which the new doc says. The deprecated alias it
+    kept for a moment was removed the same day: there is no release to
+    protect, so a rename is a one-word edit.
   - **`gqlfiber.Option` is gone.** `New`, `SSE` and `WS` take `HTTPOption`,
     `SSEOption` and `WSOption`. An option for several transports returns
     `RequestOption` (New, SSE), `StreamOption` (SSE, WS) or `CommonOption`

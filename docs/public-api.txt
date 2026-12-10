@@ -254,7 +254,6 @@ graphql: func WithErrorPresenter(p ErrorPresenter) ExecutorOption
 graphql: func WithFieldInterceptor(is ...FieldInterceptor) ExecutorOption
 graphql: func WithFieldObserver(o ...FieldObserver) ExecutorOption
 graphql: func WithMaxComplexity(n int) ExecutorOption
-graphql: func WithMaxConcurrency(n int) ExecutorOption
 graphql: func WithMaxDepth(n int) ExecutorOption
 graphql: func WithMaxErrors(n int) ExecutorOption
 graphql: func WithMaxNesting(n int) ExecutorOption

@@ -93,13 +93,6 @@ func WithConcurrentResolvers(n int) ExecutorOption {
 	return func(e *Executor) { e.maxConcurrency = n }
 }
 
-// WithMaxConcurrency is the former name of WithConcurrentResolvers. The name
-// promised a bound it never enforced: no field waits for a slot.
-//
-// Deprecated: use WithConcurrentResolvers, which behaves identically. This
-// alias is removed before v1.0.
-func WithMaxConcurrency(n int) ExecutorOption { return WithConcurrentResolvers(n) }
-
 // WithPlanCache sets the number of parsed documents kept in the LRU cache.
 // Zero disables caching. The default is 1024.
 func WithPlanCache(size int) ExecutorOption {
