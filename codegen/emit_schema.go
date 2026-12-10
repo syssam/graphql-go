@@ -47,9 +47,7 @@ func ValidateSchema(opts ...graphql.SchemaOption) error {
 func (b *builder) emitSchemaFederated() string {
 	var w strings.Builder
 	w.WriteString(b.header(b.pkgName, rootPkgDoc))
-	w.WriteString(`import (
-	"context"
-	"embed"
+	w.WriteString("import (\n" + b.placeholderContextImport() + `	"embed"
 
 	"github.com/syssam/graphql-go"
 	"github.com/syssam/graphql-go/fed"
@@ -135,11 +133,24 @@ const groupedNewSchemaDoc = `// NewSchema builds the schema from the embedded SD
 // reports. Groups with no Resolver are included already.
 `
 
+// federatedGroupedNewSchemaDoc is groupedNewSchemaDoc for a subgraph, whose
+// NewSchema takes the entity resolvers first: an example without them is one
+// a reader copies and the compiler refuses.
+const federatedGroupedNewSchemaDoc = `// NewSchema builds the schema from the embedded SDL and the bindings given.
+// Pass each group's bindings over its Resolver, as a gRPC server registers
+// each service:
+//
+//	graph.NewSchema(entities, user.Bindings(userResolver), post.Bindings(postResolver))
+//
+// A group that is not passed leaves its fields unbound, which NewSchema
+// reports. Groups with no Resolver are included already.
+`
+
 func (b *builder) emitSchemaGrouped(groups []string) string {
 	var w strings.Builder
 	w.WriteString(b.header(b.pkgName, rootPkgDoc))
 	if b.cfg.Federation {
-		w.WriteString("import (\n\t\"context\"\n\t\"embed\"\n\n\t\"github.com/syssam/graphql-go\"\n\t\"github.com/syssam/graphql-go/fed\"\n")
+		w.WriteString("import (\n" + b.placeholderContextImport() + "\t\"embed\"\n\n\t\"github.com/syssam/graphql-go\"\n\t\"github.com/syssam/graphql-go/fed\"\n")
 	} else {
 		w.WriteString("import (\n\t\"embed\"\n\n\t\"github.com/syssam/graphql-go\"\n")
 	}
@@ -148,14 +159,15 @@ func (b *builder) emitSchemaGrouped(groups []string) string {
 	}
 	w.WriteString(")\n\n")
 	w.WriteString(b.emitEmbed())
-	w.WriteString(groupedNewSchemaDoc)
 	if b.cfg.Federation {
+		w.WriteString(federatedGroupedNewSchemaDoc)
 		w.WriteString(federatedNewSchemaDoc)
 		w.WriteString("func NewSchema(entities []fed.Entity, opts ...graphql.SchemaOption) (*graphql.Schema, error) {\n")
 		w.WriteString("\tsrc, subgraph, err := fed.SubgraphFS(sdl, []string{\"schema/*.graphql\"}, entities...)\n")
 		w.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
 		w.WriteString("\tall := []graphql.SchemaOption{\n\t\tsubgraph,\n")
 	} else {
+		w.WriteString(groupedNewSchemaDoc)
 		w.WriteString("func NewSchema(opts ...graphql.SchemaOption) (*graphql.Schema, error) {\n")
 		w.WriteString("\tall := []graphql.SchemaOption{\n")
 	}
@@ -217,12 +229,30 @@ func (b *builder) keyedTypes() []string {
 // emitPlaceholderEntities writes a resolver for every @key type that is
 // never called, so ValidateSchema can build a subgraph with no entity code
 // written yet.
+//
+// A subgraph with no resolvable @key type gets an empty list and no
+// placeholder: an unused local is a compile error, in a file marked DO NOT
+// EDIT.
 func (b *builder) emitPlaceholderEntities() string {
 	var w strings.Builder
-	w.WriteString("\n// placeholderEntities stands in for every @key type's resolver in\n// ValidateSchema, which builds the schema and resolves nothing.\nfunc placeholderEntities() []fed.Entity {\n\tnone := func(context.Context, fed.Representation) (*struct{}, error) { return nil, nil }\n\treturn []fed.Entity{\n")
-	for _, name := range b.keyedTypes() {
+	w.WriteString("\n// placeholderEntities stands in for every @key type's resolver in\n// ValidateSchema, which builds the schema and resolves nothing.\nfunc placeholderEntities() []fed.Entity {\n")
+	keyed := b.keyedTypes()
+	if len(keyed) > 0 {
+		w.WriteString("\tnone := func(context.Context, fed.Representation) (*struct{}, error) { return nil, nil }\n")
+	}
+	w.WriteString("\treturn []fed.Entity{\n")
+	for _, name := range keyed {
 		fmt.Fprintf(&w, "\t\tfed.Resolver(%q, none),\n", name)
 	}
 	w.WriteString("\t}\n}\n")
 	return w.String()
+}
+
+// placeholderContextImport is the "context" import line of a federated
+// schema.go, which only emitPlaceholderEntities' placeholder uses.
+func (b *builder) placeholderContextImport() string {
+	if len(b.keyedTypes()) == 0 {
+		return ""
+	}
+	return "\t\"context\"\n"
 }

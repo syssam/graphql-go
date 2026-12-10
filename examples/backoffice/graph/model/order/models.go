@@ -4,11 +4,13 @@
 package order
 
 type PlaceOrderInput struct {
-	CustomerID  int64                  `graphql:"customerID"`
+	CustomerID int64 `graphql:"customerID"`
+	// The warehouse every line is taken from, and returned to on cancellation.
 	WarehouseID int64                  `graphql:"warehouseID"`
 	Items       []*PlaceOrderItemInput `graphql:"items"`
 }
 
+// One line of placeOrder: which product, and how many.
 type PlaceOrderItemInput struct {
 	ProductID int64 `graphql:"productID"`
 	Quantity  int   `graphql:"quantity"`

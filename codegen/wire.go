@@ -44,7 +44,7 @@ func (b *builder) emitWire(groups []string) (string, error) {
 			return q
 		}
 		q := preferred
-		for n := 2; taken[q] || wireNames[q]; n++ {
+		for n := 2; taken[q] || wireNames[q] || predeclared(q); n++ {
 			q = fmt.Sprintf("%s%d", preferred, n)
 		}
 		qualifiers[importPath], taken[q] = q, true

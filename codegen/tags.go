@@ -15,7 +15,16 @@ func (b *builder) checkTagDirectives() error {
 	if b.cfg.TagDirective.IsZero() {
 		return nil
 	}
-	for _, name := range b.typeNames(ast.InputObject) {
+	// A generated object model's fields carry the tags too, so they are
+	// refused the same way; a mapped or root type has no struct of ours to
+	// write them on, and its directives stay unread as before.
+	var structs []string
+	for _, name := range b.typeNames(ast.Object) {
+		if b.declaresModel(name) {
+			structs = append(structs, name)
+		}
+	}
+	for _, name := range append(b.typeNames(ast.InputObject), structs...) {
 		for _, fd := range b.schema.Types[name].Fields {
 			if _, err := b.tagsFor(fd.Directives); err != nil {
 				return b.diag(fd.Position, name+"."+fd.Name, "codegen: %s.%s: %v", name, fd.Name, err)

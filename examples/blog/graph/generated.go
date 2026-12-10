@@ -10,6 +10,7 @@ import (
 	"github.com/syssam/graphql-go/examples/blog/graph/model"
 )
 
+// CreatePostArgs holds the arguments of Mutation.createPost.
 type CreatePostArgs struct {
 	AuthorID graphql.ID `graphql:"authorId"`
 	Title    string     `graphql:"title"`
@@ -17,31 +18,38 @@ type CreatePostArgs struct {
 	Tags     []string   `graphql:"tags"`
 }
 
+// UpdatePostArgs holds the arguments of Mutation.updatePost.
 type UpdatePostArgs struct {
 	ID    graphql.ID            `graphql:"id"`
 	Input model.UpdatePostInput `graphql:"input"`
 }
 
+// NodeArgs holds the arguments of Query.node.
 type NodeArgs struct {
 	ID graphql.ID `graphql:"id"`
 }
 
+// UserArgs holds the arguments of Query.user.
 type UserArgs struct {
 	ID graphql.ID `graphql:"id"`
 }
 
+// PostsArgs holds the arguments of Query.posts.
 type PostsArgs struct {
 	Filter *model.PostFilter `graphql:"filter"`
 }
 
+// SearchArgs holds the arguments of Query.search.
 type SearchArgs struct {
 	Term string `graphql:"term"`
 }
 
+// PostCreatedWithTagArgs holds the arguments of Subscription.postCreatedWithTag.
 type PostCreatedWithTagArgs struct {
 	Tag string `graphql:"tag"`
 }
 
+// UserPostsArgs holds the arguments of User.posts.
 type UserPostsArgs struct {
 	First *int `graphql:"first"`
 }
@@ -131,13 +139,5 @@ func Bindings(r Resolver) graphql.SchemaOption {
 				return r.PostCreatedWithTag(ctx, a)
 			}),
 		),
-		graphql.Args[CreatePostArgs](),
-		graphql.Args[UpdatePostArgs](),
-		graphql.Args[NodeArgs](),
-		graphql.Args[UserArgs](),
-		graphql.Args[PostsArgs](),
-		graphql.Args[SearchArgs](),
-		graphql.Args[PostCreatedWithTagArgs](),
-		graphql.Args[UserPostsArgs](),
 	)
 }

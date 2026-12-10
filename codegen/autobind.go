@@ -192,7 +192,10 @@ func autoBind(ctx context.Context, dir string, patterns []string, schema *ast.Sc
 		man.Types[i].Fields = discoverFields(schema.Types[name], named, b.goType, b.goQualifier,
 			func(field string) string { return b.directiveGoName(name, field) })
 	}
-	if len(man.Types) == 0 {
+	// ExtraEnums counts on its own: discarded with an empty Types, a second
+	// enum type was bound or not according to whether some unrelated object
+	// was discovered beside it.
+	if len(man.Types) == 0 && len(man.ExtraEnums) == 0 {
 		return nil, nil
 	}
 	return man, nil

@@ -11,19 +11,23 @@ import (
 	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
+// CreateProductArgs holds the arguments of Mutation.createProduct.
 type CreateProductArgs struct {
 	Input veloxgen.CreateProductInput `graphql:"input"`
 }
 
+// UpdateProductArgs holds the arguments of Mutation.updateProduct.
 type UpdateProductArgs struct {
 	ID    int64                       `graphql:"id"`
 	Input veloxgen.UpdateProductInput `graphql:"input"`
 }
 
+// DeleteProductArgs holds the arguments of Mutation.deleteProduct.
 type DeleteProductArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// ProductsArgs holds the arguments of Query.products.
 type ProductsArgs struct {
 	After   *veloxgql.Cursor            `graphql:"after"`
 	First   *int                        `graphql:"first"`
@@ -33,6 +37,7 @@ type ProductsArgs struct {
 	Where   *veloxgen.ProductWhereInput `graphql:"where"`
 }
 
+// ProductArgs holds the arguments of Query.product.
 type ProductArgs struct {
 	ID int64 `graphql:"id"`
 }
@@ -111,10 +116,5 @@ func Bindings(r Resolver) graphql.SchemaOption {
 				return r.DeleteProduct(ctx, a)
 			}),
 		),
-		graphql.Args[CreateProductArgs](),
-		graphql.Args[UpdateProductArgs](),
-		graphql.Args[DeleteProductArgs](),
-		graphql.Args[ProductsArgs](),
-		graphql.Args[ProductArgs](),
 	)
 }

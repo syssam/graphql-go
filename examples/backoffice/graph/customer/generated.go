@@ -11,6 +11,7 @@ import (
 	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
+// CustomerOrdersArgs holds the arguments of Customer.orders.
 type CustomerOrdersArgs struct {
 	After  *veloxgql.Cursor          `graphql:"after"`
 	First  *int                      `graphql:"first"`
@@ -19,19 +20,23 @@ type CustomerOrdersArgs struct {
 	Where  *veloxgen.OrderWhereInput `graphql:"where"`
 }
 
+// CreateCustomerArgs holds the arguments of Mutation.createCustomer.
 type CreateCustomerArgs struct {
 	Input veloxgen.CreateCustomerInput `graphql:"input"`
 }
 
+// UpdateCustomerArgs holds the arguments of Mutation.updateCustomer.
 type UpdateCustomerArgs struct {
 	ID    int64                        `graphql:"id"`
 	Input veloxgen.UpdateCustomerInput `graphql:"input"`
 }
 
+// DeleteCustomerArgs holds the arguments of Mutation.deleteCustomer.
 type DeleteCustomerArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// CustomerArgs holds the arguments of Query.customer.
 type CustomerArgs struct {
 	ID int64 `graphql:"id"`
 }
@@ -89,10 +94,5 @@ func Bindings(r Resolver) graphql.SchemaOption {
 				return r.DeleteCustomer(ctx, a)
 			}),
 		),
-		graphql.Args[CustomerOrdersArgs](),
-		graphql.Args[CreateCustomerArgs](),
-		graphql.Args[UpdateCustomerArgs](),
-		graphql.Args[DeleteCustomerArgs](),
-		graphql.Args[CustomerArgs](),
 	)
 }

@@ -10,6 +10,7 @@ import (
 	veloxgen "github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
+// OrderItemArgs holds the arguments of Query.orderItem.
 type OrderItemArgs struct {
 	ID int64 `graphql:"id"`
 }
@@ -45,6 +46,5 @@ func Bindings(r Resolver) graphql.SchemaOption {
 				return r.OrderItem(ctx, a)
 			}),
 		),
-		graphql.Args[OrderItemArgs](),
 	)
 }

@@ -159,13 +159,12 @@ func render(ctx context.Context, cfg Config) (*builder, []string, map[string][]b
 	if err := checkGoConfig(cfg); err != nil {
 		return nil, nil, nil, err
 	}
-	dir := cfg.Dir
-	if dir == "" {
-		var err error
-		dir, err = os.Getwd()
-		if err != nil {
-			return nil, nil, nil, err
-		}
+	// Absolute from here on: Verify relates the output to Dir with
+	// filepath.Rel, which fails for a relative Dir beside an absolute
+	// Output. Abs of "" is the working directory.
+	dir, err := filepath.Abs(cfg.Dir)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	cfg.Dir = dir
 	outDir := outputDir(dir, cfg.Output)

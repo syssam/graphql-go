@@ -13,26 +13,32 @@ import (
 	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
+// PlaceOrderArgs holds the arguments of Mutation.placeOrder.
 type PlaceOrderArgs struct {
 	Input order.PlaceOrderInput `graphql:"input"`
 }
 
+// PayOrderArgs holds the arguments of Mutation.payOrder.
 type PayOrderArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// ShipOrderArgs holds the arguments of Mutation.shipOrder.
 type ShipOrderArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// CancelOrderArgs holds the arguments of Mutation.cancelOrder.
 type CancelOrderArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// DeleteOrderArgs holds the arguments of Mutation.deleteOrder.
 type DeleteOrderArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// OrdersArgs holds the arguments of Query.orders.
 type OrdersArgs struct {
 	After  *veloxgql.Cursor          `graphql:"after"`
 	First  *int                      `graphql:"first"`
@@ -41,6 +47,7 @@ type OrdersArgs struct {
 	Where  *veloxgen.OrderWhereInput `graphql:"where"`
 }
 
+// OrderArgs holds the arguments of Query.order.
 type OrderArgs struct {
 	ID int64 `graphql:"id"`
 }
@@ -141,12 +148,5 @@ func Bindings(r Resolver) graphql.SchemaOption {
 				return r.DeleteOrder(ctx, a)
 			}),
 		),
-		graphql.Args[PlaceOrderArgs](),
-		graphql.Args[PayOrderArgs](),
-		graphql.Args[ShipOrderArgs](),
-		graphql.Args[CancelOrderArgs](),
-		graphql.Args[DeleteOrderArgs](),
-		graphql.Args[OrdersArgs](),
-		graphql.Args[OrderArgs](),
 	)
 }

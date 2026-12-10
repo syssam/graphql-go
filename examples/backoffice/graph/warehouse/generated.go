@@ -11,23 +11,28 @@ import (
 	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
+// CreateWarehouseArgs holds the arguments of Mutation.createWarehouse.
 type CreateWarehouseArgs struct {
 	Input veloxgen.CreateWarehouseInput `graphql:"input"`
 }
 
+// UpdateWarehouseArgs holds the arguments of Mutation.updateWarehouse.
 type UpdateWarehouseArgs struct {
 	ID    int64                         `graphql:"id"`
 	Input veloxgen.UpdateWarehouseInput `graphql:"input"`
 }
 
+// DeleteWarehouseArgs holds the arguments of Mutation.deleteWarehouse.
 type DeleteWarehouseArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// WarehouseArgs holds the arguments of Query.warehouse.
 type WarehouseArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// WarehouseOrdersArgs holds the arguments of Warehouse.orders.
 type WarehouseOrdersArgs struct {
 	After  *veloxgql.Cursor          `graphql:"after"`
 	First  *int                      `graphql:"first"`
@@ -89,10 +94,5 @@ func Bindings(r Resolver) graphql.SchemaOption {
 				return r.DeleteWarehouse(ctx, a)
 			}),
 		),
-		graphql.Args[CreateWarehouseArgs](),
-		graphql.Args[UpdateWarehouseArgs](),
-		graphql.Args[DeleteWarehouseArgs](),
-		graphql.Args[WarehouseArgs](),
-		graphql.Args[WarehouseOrdersArgs](),
 	)
 }

@@ -72,22 +72,29 @@ func (b *builder) manifestFieldCall(typeName string, fd *ast.FieldDefinition, fb
 		ctxParam, ctxArg = "ctx context.Context", "ctx"
 	}
 	call := fmt.Sprintf("v.%s(%s)", name, joinArgs(ctxArg, spread))
-	if !fb.Error {
-		call += ", nil"
+	body := "return " + wrap(call) + ", nil"
+	if fb.Error {
+		body = "return " + call
+		// A conversion cannot wrap a two-value call, so the value is
+		// named first; dropping Convert here returns the method's own type
+		// where the field's is declared, which does not compile.
+		if fb.Convert {
+			body = "x, err := " + call + "; return " + wrap("x") + ", err"
+		}
 	}
 
 	if hasArgs {
 		// Listed in Config.Inline or not; InlineAccessors never reaches a
 		// method with arguments.
-		return fmt.Sprintf("\t\t\tgraphql.ResolveArgs(%q, func(%s, v %s, a %s) (%s, error) { return %s }%s),\n",
-			fd.Name, ctxParam, recv, b.argsName(typeName, fd.Name), goRet, call, b.schedule(typeName, fd.Name))
+		return fmt.Sprintf("\t\t\tgraphql.ResolveArgs(%q, func(%s, v %s, a %s) (%s, error) { %s }%s),\n",
+			fd.Name, ctxParam, recv, b.argsName(typeName, fd.Name), goRet, body, b.schedule(typeName, fd.Name))
 	}
 	schedule := b.schedule(typeName, fd.Name)
 	if b.cfg.InlineAccessors {
 		schedule = ", graphql.Inline()"
 	}
-	return fmt.Sprintf("\t\t\tgraphql.Resolve(%q, func(%s, v %s) (%s, error) { return %s }%s),\n",
-		fd.Name, ctxParam, recv, goRet, call, schedule)
+	return fmt.Sprintf("\t\t\tgraphql.Resolve(%q, func(%s, v %s) (%s, error) { %s }%s),\n",
+		fd.Name, ctxParam, recv, goRet, body, schedule)
 }
 
 func joinArgs(parts ...string) string {

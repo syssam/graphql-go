@@ -19,6 +19,11 @@ func (b *builder) emit() (map[string][]byte, error) {
 	first := map[string]string{}
 	for _, src := range b.sources {
 		name := copyName(src.Name)
+		// go:embed refuses such a name on every platform, not only on
+		// Windows, so the copy would be a package that never builds.
+		if windowsReserved(name) {
+			return nil, fmt.Errorf("codegen: schema source %s would be copied to schema/%s, and %q before its first dot is a Windows device name, which go:embed refuses on every platform; rename the source", src.Name, name, strings.ToLower(strings.SplitN(name, ".", 2)[0]))
+		}
 		if prev, dup := first[strings.ToLower(name)]; dup {
 			return nil, fmt.Errorf("codegen: schema sources %s and %s would both be copied to schema/%s -- a copy is named after its source, without its extension, and without regard to letter case -- and the generated package embeds one copy per name; rename one of them", prev, src.Name, name)
 		}

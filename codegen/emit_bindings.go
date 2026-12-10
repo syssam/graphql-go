@@ -10,6 +10,11 @@ import (
 
 // emitBindings writes a group's Bindings function: one registration per
 // type and field the group owns, in the order NewSchema reads them.
+//
+// No graphql.Args[A]() is written: FieldArgs, ResolveArgs and SubscribeArgs
+// name A in their own signature and NewSchema derives its binding from that,
+// which is all an empty Args does. Each one was a generic instantiation more
+// in a package that a large schema compiles hundreds of.
 func (b *builder) emitBindings(group string, withResolver bool) string {
 	var w strings.Builder
 	whose := "the schema's"
@@ -30,7 +35,6 @@ func (b *builder) emitBindings(group string, withResolver bool) string {
 	b.bindLeafAndAbstract(&w, group)
 	rootFields := b.bindObjects(&w, group)
 	b.bindRoots(&w, rootFields)
-	b.bindArgs(&w, group)
 	w.WriteString("\t)\n}\n")
 	return w.String()
 }
@@ -149,20 +153,6 @@ func (b *builder) bindRoots(w *strings.Builder, rootFields map[string][]string) 
 		}
 		w.WriteString("\t\t),\n")
 	}
-}
-
-// bindArgs registers the argument struct of every group field that has
-// arguments.
-func (b *builder) bindArgs(w *strings.Builder, group string) {
-	// Two fields with one args name never reach here: checkNameCollisions
-	// refuses them over this same walk, as emitArgs would otherwise declare
-	// the struct twice.
-	b.eachGroupField(group, func(name string, fd *ast.FieldDefinition) {
-		if len(fd.Arguments) == 0 {
-			return
-		}
-		w.WriteString("\t\tgraphql.Args[" + b.argsName(name, fd.Name) + "](),\n")
-	})
 }
 
 func (b *builder) fieldCall(typeName string, fd *ast.FieldDefinition, root bool) string {

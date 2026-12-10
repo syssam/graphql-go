@@ -210,9 +210,10 @@ func fileStem(path string) string {
 // be anything those files already mean something else by.
 var (
 	// What the go command gives a meaning of its own: a directory of models,
-	// one nothing outside may import, a program, and a function no import can
-	// be called.
-	groupDirNames = map[string]bool{"model": true, "internal": true, "main": true, "init": true}
+	// one nothing outside may import, a program, a function no import can be
+	// called, and two directories ./... never reaches -- written there, a
+	// group's package is outside every pattern the root's build names.
+	groupDirNames = map[string]bool{"model": true, "internal": true, "main": true, "init": true, "vendor": true, "testdata": true}
 	// What generated code imports under.
 	importedNames = map[string]bool{"graphql": true, "context": true, "embed": true}
 	// What a group's own file declares: the Resolver its bindings call, and
@@ -260,7 +261,9 @@ func predeclared(name string) bool {
 // what the emitters declare today; TestEveryNameGeneratedCodeDeclaresIsReserved
 // reads the generated code and fails on a name that is missing from them.
 func reservedGroup(name string, federation bool) bool {
-	return predeclared(name) || groupDirNames[name] || importedNames[name] ||
+	// A Windows device name cannot be a directory there at all, so a
+	// group called con generates on one machine and fails on the next.
+	return predeclared(name) || groupDirNames[name] || windowsReserved(name) || importedNames[name] ||
 		bindingNames[name] || rootNames[name] || (federation && federatedNames[name])
 }
 

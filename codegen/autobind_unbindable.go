@@ -185,6 +185,9 @@ func isGQLMarshaler(n *types.Named) bool {
 	if u.Params().Len() != 1 || u.Results().Len() != 1 || types.TypeString(u.Results().At(0).Type(), nil) != "error" {
 		return false
 	}
-	_, isIface := u.Params().At(0).Type().Underlying().(*types.Interface)
-	return isIface
+	// Empty, as graphql.Unmarshaler's any is: a method taking fmt.Stringer
+	// does not satisfy that interface, and the binding written for it
+	// does not compile.
+	iface, isIface := u.Params().At(0).Type().Underlying().(*types.Interface)
+	return isIface && iface.Empty()
 }

@@ -3,6 +3,7 @@ package codegen
 import (
 	"fmt"
 	goast "go/ast"
+	"go/token"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -195,6 +196,12 @@ func (b *builder) splitTarget(target string) (dir, typ string, err error) {
 	i := strings.LastIndex(target, ".")
 	if i <= 0 || i == len(target)-1 {
 		return "", "", fmt.Errorf("target %q is not dir.Type", target)
+	}
+	// Refused here, which every caller reaches before the first write: found
+	// later, by parsing a stub that names it, the refusal came after the
+	// generated output and other groups' stubs were already on disk.
+	if typ := target[i+1:]; !token.IsIdentifier(typ) {
+		return "", "", fmt.Errorf("target %q: %q is not a Go identifier", target, typ)
 	}
 	return filepath.Join(b.dir, filepath.FromSlash(target[:i])), target[i+1:], nil
 }

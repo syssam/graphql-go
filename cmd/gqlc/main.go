@@ -31,6 +31,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/syssam/graphql-go/codegen"
@@ -247,7 +248,7 @@ func (fc *fileConfig) rootFieldGroup() (func(codegen.RootField) string, error) {
 
 func main() {
 	err := run(os.Args[1:])
-	if err != nil {
+	if err != nil && !errors.Is(err, errFlags) {
 		fmt.Fprintln(os.Stderr, err)
 	}
 	os.Exit(exitCode(err))
@@ -269,6 +270,15 @@ func exitCode(err error) int {
 }
 
 func run(args []string) error { return runTo(args, os.Stdout, os.Stderr) }
+
+// errFlags is returned for flags that do not parse. The FlagSet has printed
+// the reason and the usage already, so main prints nothing more; returning
+// the FlagSet's own error put its message on stderr twice.
+var errFlags = errors.New("gqlc: invalid flags")
+
+// flagModeOnly are the flags that describe a generate without a config; beside
+// one, a config's value was used and the flag's dropped without a word.
+var flagModeOnly = []string{"out", "pkg", "model", "nullable-input-omittable", "zero-for-null-inputs"}
 
 // options is what the flags say.
 type options struct {
@@ -310,7 +320,7 @@ func runTo(args []string, stdout, stderr io.Writer) error {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
-		return err
+		return errFlags
 	}
 	// A stray argument is a mistyped flag or a forgotten -schema; ignoring it
 	// generates from gqlc.yaml instead of from what was named.
@@ -350,6 +360,16 @@ func runTo(args []string, stdout, stderr io.Writer) error {
 			return errors.New("gqlc: -config and -schema are two ways to say the same thing; pass one")
 		}
 		return runFlags(o.schema, o.out, o.pkg, o.models, o.nullableOmittable, o.zeroNulls, o.check, o.verify, codegen.CheckOptions{Stubs: o.stubs, Orphans: o.orphans}, notef)
+	}
+
+	var flagOnly []string
+	fs.Visit(func(f *flag.Flag) {
+		if slices.Contains(flagModeOnly, f.Name) {
+			flagOnly = append(flagOnly, "-"+f.Name)
+		}
+	})
+	if len(flagOnly) > 0 {
+		return fmt.Errorf("gqlc: %s describe a generate without a config and take effect only with -schema; set them in the config instead", strings.Join(flagOnly, ", "))
 	}
 
 	configPath := o.config

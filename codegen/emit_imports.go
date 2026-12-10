@@ -28,7 +28,10 @@ func (b *builder) importBlock(src, selfPkg string) string {
 		if path != qualifier {
 			line = "\t" + qualifier + " \"" + path + "\""
 		}
-		if strings.Contains(path, ".") {
+		// The first element decides, as goimports groups: a module path
+		// with no dot in its host (example/v1.2/x) is not the standard
+		// library because a later element has one.
+		if first, _, _ := strings.Cut(path, "/"); strings.Contains(first, ".") {
 			rest = append(rest, line)
 		} else {
 			std = append(std, line)

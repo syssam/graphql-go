@@ -58,7 +58,7 @@ func TestRootFieldsAreGroupedByTheirOwnFile(t *testing.T) {
 		{root, "root", "Posts(", false},
 		{user, "user", "Users(ctx context.Context, args UsersArgs)", true},
 		{user, "user", "type UsersArgs struct", true},
-		{user, "user", "graphql.Args[UsersArgs]()", true},
+		{user, "user", "graphql.Args[UsersArgs]()", false},
 		{post, "post", "Posts(ctx context.Context)", true},
 		{post, "post", "Publish(ctx context.Context, args PublishArgs)", true},
 		{post, "post", "graphql.Mutation(", true},

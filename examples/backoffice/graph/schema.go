@@ -56,7 +56,7 @@ var sdl embed.FS
 // Pass each group's bindings over its Resolver, as a gRPC server registers
 // each service:
 //
-//	graph.NewSchema(user.Bindings(userResolver), post.Bindings(postResolver))
+//	graph.NewSchema(entities, user.Bindings(userResolver), post.Bindings(postResolver))
 //
 // A group that is not passed leaves its fields unbound, which NewSchema
 // reports. Groups with no Resolver are included already.

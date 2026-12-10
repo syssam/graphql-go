@@ -13,8 +13,11 @@ func (b *builder) emitArgs(group string) string {
 		if len(fd.Arguments) == 0 {
 			return
 		}
-		body.WriteString("type " + b.argsName(name, fd.Name) + " struct {\n")
+		an := b.argsName(name, fd.Name)
+		body.WriteString("// " + an + " holds the arguments of " + name + "." + fd.Name + ".\n")
+		body.WriteString("type " + an + " struct {\n")
 		for _, arg := range fd.Arguments {
+			writeDoc(&body, "\t", arg.Description)
 			// The tag pins the SDL name, for the reason the input-object
 			// emitter above gives: deriving it back from the Go name is
 			// lossy. Args structs went without one until an SDL argument
@@ -59,11 +62,9 @@ func (b *builder) emitResolver(group string) string {
 		// carries the field's SDL description, as a gRPC service interface
 		// carries the .proto comments.
 		fmt.Fprintf(&body, "\t// %s resolves %s.\n", m.name, m.coord)
-		if doc := strings.TrimSpace(commentText(m.doc)); doc != "" {
+		if strings.TrimSpace(m.doc) != "" {
 			body.WriteString("\t//\n")
-			for line := range strings.SplitSeq(doc, "\n") {
-				body.WriteString(strings.TrimRight("\t// "+line, " ") + "\n")
-			}
+			writeDoc(&body, "\t", m.doc)
 		}
 		fmt.Fprintf(&body, "\t%s%s\n", m.name, m.signature)
 	}
@@ -77,6 +78,19 @@ func (b *builder) emitResolver(group string) string {
 // becomes U+FFFD rather than a file go/format cannot read.
 func commentText(s string) string {
 	return strings.NewReplacer("\x00", "\uFFFD", "\uFEFF", "\uFFFD").Replace(strings.ToValidUTF8(s, "\uFFFD"))
+}
+
+// writeDoc writes an SDL description as Go comment lines at indent, one per
+// line of the description, and nothing for an empty one. A "*/" in it is
+// harmless in a line comment; commentText removes what the scanner refuses.
+func writeDoc(w *strings.Builder, indent, desc string) {
+	doc := strings.TrimSpace(commentText(desc))
+	if doc == "" {
+		return
+	}
+	for line := range strings.SplitSeq(doc, "\n") {
+		w.WriteString(strings.TrimRight(indent+"// "+line, " \t\r") + "\n")
+	}
 }
 
 // resolverSig is one method of a group's Resolver interface.

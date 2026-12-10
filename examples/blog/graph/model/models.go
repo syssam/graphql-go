@@ -16,6 +16,18 @@ const (
 	RoleUser  Role = "USER"
 )
 
+// String returns the value as the schema spells it.
+func (v Role) String() string { return string(v) }
+
+// IsValid reports whether v is one of the values Role declares.
+func (v Role) IsValid() bool {
+	switch v {
+	case RoleAdmin, RoleUser:
+		return true
+	}
+	return false
+}
+
 type Node interface {
 	IsNode()
 }
@@ -53,6 +65,7 @@ type PostFilter struct {
 	Tag      graphql.Omittable[*string]     `graphql:"tag"`
 }
 
+// Fields left out keep their current value; fields set to null are cleared.
 type UpdatePostInput struct {
 	Title graphql.Omittable[*string] `graphql:"title"`
 	Body  graphql.Omittable[*string] `graphql:"body"`

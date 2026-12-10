@@ -11,6 +11,7 @@ import (
 	veloxgql "github.com/syssam/velox/contrib/graphql/veloxgql"
 )
 
+// CategoryProductsArgs holds the arguments of Category.products.
 type CategoryProductsArgs struct {
 	After   *veloxgql.Cursor            `graphql:"after"`
 	First   *int                        `graphql:"first"`
@@ -20,19 +21,23 @@ type CategoryProductsArgs struct {
 	Where   *veloxgen.ProductWhereInput `graphql:"where"`
 }
 
+// CreateCategoryArgs holds the arguments of Mutation.createCategory.
 type CreateCategoryArgs struct {
 	Input veloxgen.CreateCategoryInput `graphql:"input"`
 }
 
+// UpdateCategoryArgs holds the arguments of Mutation.updateCategory.
 type UpdateCategoryArgs struct {
 	ID    int64                        `graphql:"id"`
 	Input veloxgen.UpdateCategoryInput `graphql:"input"`
 }
 
+// DeleteCategoryArgs holds the arguments of Mutation.deleteCategory.
 type DeleteCategoryArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// CategoryArgs holds the arguments of Query.category.
 type CategoryArgs struct {
 	ID int64 `graphql:"id"`
 }
@@ -90,10 +95,5 @@ func Bindings(r Resolver) graphql.SchemaOption {
 				return r.DeleteCategory(ctx, a)
 			}),
 		),
-		graphql.Args[CategoryProductsArgs](),
-		graphql.Args[CreateCategoryArgs](),
-		graphql.Args[UpdateCategoryArgs](),
-		graphql.Args[DeleteCategoryArgs](),
-		graphql.Args[CategoryArgs](),
 	)
 }

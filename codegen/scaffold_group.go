@@ -1,7 +1,6 @@
 package codegen
 
 import (
-	"bytes"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -88,7 +87,7 @@ func (b *builder) resolveScaffoldTarget(pkgs *pkgCache, name, group, target stri
 	}
 	pkg := idx.pkg
 	if pkg == "" {
-		pkg = identFrom(filepath.Base(dir))
+		pkg = packageIdent(filepath.Base(dir))
 	}
 	groupImport := b.cfg.Package
 	groupDir := outputDir(b.dir, b.cfg.Output)
@@ -127,7 +126,7 @@ func renderStubs(typ string, sigs []resolverSig, have map[string]bool) (string, 
 		// is the author's code from now on, and a doc comment that does not
 		// open with the method's name fails ST1020 there.
 		fmt.Fprintf(&stubs, "\n// %s resolves %s.\n", m.name, m.coord)
-		if doc := strings.TrimSpace(m.doc); doc != "" {
+		if doc := strings.TrimSpace(commentText(m.doc)); doc != "" {
 			stubs.WriteString("//\n")
 			for line := range strings.SplitSeq(doc, "\n") {
 				stubs.WriteString(strings.TrimRight("// "+line, " ") + "\n")
@@ -290,7 +289,10 @@ func (b *builder) wireParamFor(t *scaffoldTarget, old []byte, imports []importSp
 // there is none, with the imports body needs.
 func (b *builder) writeScaffold(t *scaffoldTarget, old []byte, body string, imports []importSpec) error {
 	src := append(append([]byte{}, old...), body...)
-	if !t.self && bytes.Contains(src, []byte(t.alias+".")) {
+	// Parsed, not searched: a description reading "same as usergql.Other"
+	// is copied into a stub comment, and a text search imported the group
+	// package for it -- unused, and a compile error.
+	if !t.self && usedQualifiers(string(src))(t.alias) {
 		imports = append([]importSpec{{t.alias, t.groupImport}}, imports...)
 	}
 	var out []byte
@@ -357,7 +359,9 @@ func depsQualifier(old []byte, depsPath, preferred string, idx *pkgIndex, import
 		}
 	}
 	qual = preferred
-	for n := 2; taken[qual]; n++ {
+	// predeclared covers keywords: a dependencies package in select/ is
+	// imported under the directory name otherwise, a syntax error.
+	for n := 2; taken[qual] || predeclared(qual); n++ {
 		qual = fmt.Sprintf("%s%d", preferred, n)
 	}
 	return qual, true, nil

@@ -10,19 +10,23 @@ import (
 	veloxgen "github.com/syssam/graphql-go/examples/backoffice/veloxgen"
 )
 
+// CreateStockArgs holds the arguments of Mutation.createStock.
 type CreateStockArgs struct {
 	Input veloxgen.CreateStockInput `graphql:"input"`
 }
 
+// AdjustStockArgs holds the arguments of Mutation.adjustStock.
 type AdjustStockArgs struct {
 	ID    int64 `graphql:"id"`
 	Delta int   `graphql:"delta"`
 }
 
+// DeleteStockArgs holds the arguments of Mutation.deleteStock.
 type DeleteStockArgs struct {
 	ID int64 `graphql:"id"`
 }
 
+// StockArgs holds the arguments of Query.stock.
 type StockArgs struct {
 	ID int64 `graphql:"id"`
 }
@@ -79,9 +83,5 @@ func Bindings(r Resolver) graphql.SchemaOption {
 				return r.DeleteStock(ctx, a)
 			}),
 		),
-		graphql.Args[CreateStockArgs](),
-		graphql.Args[AdjustStockArgs](),
-		graphql.Args[DeleteStockArgs](),
-		graphql.Args[StockArgs](),
 	)
 }

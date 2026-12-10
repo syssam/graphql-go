@@ -164,10 +164,11 @@ type Config struct {
 	// because a missing tag is not an error. One real schema carries 5 899.
 	//
 	// Tags are written after the graphql tag, in the order the directives
-	// appear. Input-object fields and arguments take them, the latter on the
-	// field's Args struct, so the directive must be declared on
-	// ARGUMENT_DEFINITION for an argument to carry it: an output field is
-	// read, not validated. A key or value the struct-tag syntax cannot carry, a key that
+	// appear. Input-object fields, the fields of a generated object model and
+	// arguments take them, the last on the field's Args struct, so the
+	// directive must be declared on ARGUMENT_DEFINITION for an argument to
+	// carry it. A directive's json tag replaces the one JSONTags would write.
+	// A key or value the struct-tag syntax cannot carry, a key that
 	// repeats on one field, and the reserved key "graphql" are errors rather
 	// than silently-wrong tags.
 	TagDirective TagDirective
@@ -419,8 +420,8 @@ type Wire struct {
 // IsZero reports whether Wire is not configured.
 func (w Wire) IsZero() bool { return w.Deps == "" }
 
-// TagDirective names an SDL directive that adds a struct tag to an
-// input-object field.
+// TagDirective names an SDL directive that adds a struct tag to a generated
+// struct's field.
 type TagDirective struct {
 	// Name is the directive, without the @.
 	Name string

@@ -45,11 +45,16 @@ func TestGenerateHelloFiles(t *testing.T) {
 		`graphql.Query(`,
 		`graphql.ResolveArgs("user"`,
 		`graphql.Resolve("users"`,
-		`graphql.Args[UserArgs]()`,
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("generated.go missing %s\n%s", want, src)
 		}
+	}
+	// ResolveArgs names the struct, and NewSchema derives its binding from
+	// that; an empty Args[A]() beside it is a second generic instantiation
+	// per field for nothing.
+	if strings.Contains(src, "graphql.Args[") {
+		t.Errorf("generated.go registers an empty Args binding\n%s", src)
 	}
 	for _, rel := range []string{"schema.go", "model/models.go", "schema/schema.graphql"} {
 		p := filepath.Join(dir, "graph", filepath.FromSlash(rel))
@@ -219,7 +224,6 @@ func TestGenerateRichFiles(t *testing.T) {
 		`graphql.Input[model.UpdatePostInput]("UpdatePostInput")`,
 		`graphql.Resolve("author"`,
 		`graphql.ResolveArgs("posts"`,
-		`graphql.Args[UserPostsArgs]()`,
 		`func(v *model.User) time.Time`,
 		`func(v *model.Post) *time.Time`,
 	} {
@@ -337,7 +341,6 @@ type Query { users: [User!]! user(id: ID!): User }
 		`graphql.Query(`,
 		`graphql.Resolve("users"`,
 		`graphql.ResolveArgs("user"`,
-		`graphql.Args[UserArgs]()`,
 	} {
 		if !strings.Contains(ps, want) {
 			t.Errorf("post/generated.go missing %s\n%s", want, ps)

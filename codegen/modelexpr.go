@@ -180,7 +180,10 @@ func isMajorVersion(elem string) bool {
 }
 
 // identFrom keeps the letters and digits of a path element, lower-cased, so
-// go-yaml and yaml.v3 still give a usable identifier.
+// go-yaml and yaml.v3 still give a usable identifier. A keyword comes back
+// as it is: a qualifier is screened by its caller, which joins or numbers it
+// (pathQualifier, Wire's qualify), and a package clause goes through
+// packageIdent.
 func identFrom(elem string) string {
 	var sb strings.Builder
 	for _, r := range strings.ToLower(elem) {
@@ -192,6 +195,17 @@ func identFrom(elem string) string {
 		return "pkg"
 	}
 	return sb.String()
+}
+
+// packageIdent is identFrom for a package clause, which nothing else
+// screens: a directory may be called select or default, and `package
+// default` is a syntax error.
+func packageIdent(elem string) string {
+	id := identFrom(elem)
+	if token.IsKeyword(id) {
+		return id + "pkg"
+	}
+	return id
 }
 
 // exprRef renders a Config.Models entry as generated code refers to it, under

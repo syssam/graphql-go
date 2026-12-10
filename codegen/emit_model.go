@@ -19,15 +19,29 @@ func (b *builder) emitModel(group string) string {
 			continue
 		}
 		def := b.schema.Types[name]
+		writeDoc(&body, "", def.Description)
 		body.WriteString("type " + name + " string\n\nconst (\n")
+		consts := make([]string, 0, len(def.EnumValues))
 		for _, ev := range def.EnumValues {
-			body.WriteString("\t" + name + goIdent(strings.ToLower(ev.Name)) + " " + name + " = \"" + ev.Name + "\"\n")
+			c := name + goIdent(strings.ToLower(ev.Name))
+			consts = append(consts, c)
+			writeDoc(&body, "\t", ev.Description)
+			body.WriteString("\t" + c + " " + name + " = \"" + ev.Name + "\"\n")
 		}
 		body.WriteString(")\n\n")
+		// gqlgen's enums carry both, and code moved from it calls them.
+		body.WriteString("// String returns the value as the schema spells it.\n")
+		body.WriteString("func (v " + name + ") String() string { return string(v) }\n\n")
+		body.WriteString("// IsValid reports whether v is one of the values " + name + " declares.\n")
+		body.WriteString("func (v " + name + ") IsValid() bool {\n\tswitch v {\n\tcase " + strings.Join(consts, ", ") + ":\n\t\treturn true\n\t}\n\treturn false\n}\n\n")
 	}
 	for _, name := range b.typeNames(ast.Scalar) {
 		if !b.inGroup(name, group) || !b.declaresModel(name) {
 			continue
+		}
+		if strings.TrimSpace(b.schema.Types[name].Description) != "" {
+			writeDoc(&body, "", b.schema.Types[name].Description)
+			body.WriteString("//\n")
 		}
 		body.WriteString("// " + name + " is a custom scalar; bind it with graphql.Scalar in NewSchema options.\n")
 		body.WriteString("type " + name + " string\n\n")
@@ -37,6 +51,7 @@ func (b *builder) emitModel(group string) string {
 			if !b.inGroup(name, group) || !b.declaresModel(name) {
 				continue
 			}
+			writeDoc(&body, "", b.schema.Types[name].Description)
 			body.WriteString("type " + name + " interface {\n")
 			for _, m := range b.markerMethods(name) {
 				body.WriteString("\t" + m + "()\n")
@@ -49,6 +64,7 @@ func (b *builder) emitModel(group string) string {
 			continue
 		}
 		def := b.schema.Types[name]
+		writeDoc(&body, "", def.Description)
 		body.WriteString("type " + name + " struct {\n")
 		for _, fd := range def.Fields {
 			if strings.HasPrefix(fd.Name, "__") {
@@ -57,9 +73,15 @@ func (b *builder) emitModel(group string) string {
 			if b.fieldKind(name, fd) != fieldPure {
 				continue
 			}
+			writeDoc(&body, "\t", fd.Description)
 			body.WriteString("\t" + b.fieldIdent(name, fd.Name) + " " + b.goType(fd.Type, selfPkg, false))
-			if jt := b.jsonTag(fd); jt != "" {
-				body.WriteString(" `" + strings.TrimPrefix(jt, " ") + "`")
+			// The directive's tags as well as the generated json one: jsonTag
+			// steps aside for a directive spelling json, so writing only
+			// jsonTag here left such a field with no json tag at all.
+			// Validated when the builder was made.
+			extra, _ := b.tagsFor(fd.Directives)
+			if tags := strings.TrimPrefix(b.jsonTag(fd)+extra, " "); tags != "" {
+				body.WriteString(" `" + tags + "`")
 			}
 			body.WriteString("\n")
 		}
@@ -73,8 +95,10 @@ func (b *builder) emitModel(group string) string {
 			continue
 		}
 		def := b.schema.Types[name]
+		writeDoc(&body, "", def.Description)
 		body.WriteString("type " + name + " struct {\n")
 		for _, fd := range def.Fields {
+			writeDoc(&body, "\t", fd.Description)
 			// The tag pins the SDL name. Deriving it back from the Go name is
 			// lossy: an SDL field named ownerID becomes OwnerID, which derives
 			// to ownerId, and the binding then fails to match the schema.
