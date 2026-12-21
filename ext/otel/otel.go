@@ -292,23 +292,26 @@ func (c *config) interceptOperation(ctx context.Context, oc *graphql.OperationCo
 		ctx, sub = c.tracer.Start(ctx, spanName(kind, name), trace.WithSpanKind(trace.SpanKindServer))
 		defer sub.End()
 		span = sub
-	} else {
+	} else if span.IsRecording() {
 		span.SetName(spanName(kind, name))
 	}
 
-	attrs := []attribute.KeyValue{
-		AttrOperationType.String(kind),
-		AttrCacheHit.Bool(oc.Stats.CacheHit),
-		AttrComplexity.Int(oc.Complexity()),
-		AttrDepth.Int(oc.Depth()),
+	// An unsampled span records none of this, so none of it is built.
+	if span.IsRecording() {
+		attrs := []attribute.KeyValue{
+			AttrOperationType.String(kind),
+			AttrCacheHit.Bool(oc.Stats.CacheHit),
+			AttrComplexity.Int(oc.Complexity()),
+			AttrDepth.Int(oc.Depth()),
+		}
+		if name != "" {
+			attrs = append(attrs, AttrOperationName.String(name))
+		}
+		if oc.Stats.PlanUncacheable {
+			attrs = append(attrs, AttrPlanUncacheable.Bool(true))
+		}
+		span.SetAttributes(attrs...)
 	}
-	if name != "" {
-		attrs = append(attrs, AttrOperationName.String(name))
-	}
-	if oc.Stats.PlanUncacheable {
-		attrs = append(attrs, AttrPlanUncacheable.Bool(true))
-	}
-	span.SetAttributes(attrs...)
 
 	metricAttrs := c.metricAttrs(kind, name)
 	start := time.Now()
@@ -411,10 +414,14 @@ func (o fieldSpanObserver) BeginField(ctx context.Context, f graphql.FieldInfo) 
 		return ctx
 	}
 	ctx, span := o.c.tracer.Start(ctx, f.Object+"."+f.Field)
-	span.SetAttributes(
-		AttrFieldObject.String(f.Object),
-		AttrFieldPath.String(f.Path().String()),
-	)
+	// An unsampled span records nothing, and the path is materialized and
+	// formatted per field of every element only to be dropped.
+	if span.IsRecording() {
+		span.SetAttributes(
+			AttrFieldObject.String(f.Object),
+			AttrFieldPath.String(f.Path().String()),
+		)
+	}
 	return ctx
 }
 
@@ -424,7 +431,7 @@ func (o fieldSpanObserver) EndField(ctx context.Context, f graphql.FieldInfo, er
 		return
 	}
 	span := trace.SpanFromContext(ctx)
-	if err != nil {
+	if err != nil && span.IsRecording() {
 		err = o.c.recordable(err)
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
@@ -436,6 +443,9 @@ func (o fieldSpanObserver) EndField(ctx context.Context, f graphql.FieldInfo, er
 // it as an error too: a 200 carrying errors is still a request that did not do
 // what was asked.
 func (c *config) recordSpan(span trace.Span, resp *graphql.Response) {
+	if !span.IsRecording() {
+		return
+	}
 	n := errorCount(resp)
 	span.SetAttributes(AttrErrorCount.Int(n))
 	if n == 0 {
