@@ -85,7 +85,8 @@ type entitiesArgs struct{ Representations []Representation }
 // _Any, _Service, _Entity and the two root fields. The error reports a @key
 // type with no resolver, or a resolver for a type that carries no @key —
 // either is a subgraph that answers null to router fetches it is supposed to
-// serve, and both are knowable before the server starts.
+// serve, and both are knowable before the server starts — and a @key,
+// @requires or @provides whose field set does not fit its type.
 func Subgraph(sdl string, entities ...Entity) (graphql.Source, graphql.SchemaOption, error) {
 	return subgraph(sdl, graphql.SDL(sdl), entities)
 }
@@ -184,7 +185,7 @@ func keyTypes(sdl string) (objects, interfaces map[string]struct{}, renamed, que
 		return nil, nil, "", "", fmt.Errorf("fed: %w", err)
 	}
 	names := fedlink.Read(doc, Directives)
-	if err := checkKeys(doc, names); err != nil {
+	if err := checkFieldSets(doc, names); err != nil {
 		return nil, nil, "", "", err
 	}
 	queryRoot = "Query"

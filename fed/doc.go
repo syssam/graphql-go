@@ -32,10 +32,16 @@
 // ({name: "@key", as: "@entity"}). The constant Directives declares only the
 // bare names.
 //
-// A @key is checked when the subgraph is built: every field it selects must
-// exist, a field of an object, interface or union type must say which of its
-// own fields are the key, and a field set carries no alias, argument or
-// directive. Composition refuses each of those; the build says so first.
+// The field sets of @key, @requires and @provides are checked when the
+// subgraph is built: every field one selects must exist, a field of an
+// object, interface or union type must say which of its own fields it means,
+// and a field set carries no alias or directive. @requires selects from the
+// type its field is on and @provides from the type its field returns. A key
+// also carries no argument, list, interface, union or fragment; @provides no
+// argument. Composition refuses each of those, and the router answers a
+// misspelt @requires with a representation missing the field; the build says
+// so first. Whether a @requires or @provides field is @external is left to
+// composition.
 //
 // A datastore lookup belongs in fed.BatchResolver, which receives every
 // representation of its type at once; fed.Resolver resolves them one by one.

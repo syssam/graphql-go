@@ -179,7 +179,12 @@ so a schema the runtime served did not generate
 refuses**: an alias, an argument, a directive, or a composite field with no sub-selection, and
 a field that is a list, an interface or a union, or that declares arguments
 (`KEY_FIELDS_SELECT_INVALID_TYPE`, `KEY_FIELDS_HAS_ARGS`). A
-block-string `fields` is accepted. **The protocol fields extend the query root the schema
+block-string `fields` is accepted. **`@requires` and `@provides` go through the same walker**
+(`fieldSetUse` in `fed/fieldset.go`), against the field's own type and its return type, without the
+key-only rules: they may select lists, interfaces and unions, use inline fragments and
+`__typename`, and `@requires` may pass arguments. `@provides` on a leaf field is refused. Whether
+their fields are `@external` is left to composition, whose rule differs between versions
+(`TestSubgraphChecksRequiresAndProvidesFieldSets`). **The protocol fields extend the query root the schema
 declaration names** (`schema { query: RootQuery }`, or `extend schema`), and are exempted from
 coverage under that name; the prelude used to hard-code `extend type Query`.
 
