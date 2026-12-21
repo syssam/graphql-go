@@ -396,16 +396,18 @@ func decodeIDString(raw any) (string, error) {
 	return "", fmt.Errorf("ID cannot represent value: %s", describeRaw(raw))
 }
 
+// decodeIDInt refuses a value T cannot hold rather than wrapping it: on a
+// 32-bit platform int is 32 bits, and a wrapped ID addresses another record.
 func decodeIDInt[T integer](raw any) (T, error) {
 	if s, ok := raw.(string); ok {
 		n, err := strconv.ParseInt(s, 10, 64)
-		if err != nil {
+		if err != nil || int64(T(n)) != n {
 			return 0, fmt.Errorf("ID cannot represent value: %q", s)
 		}
 		return T(n), nil
 	}
 	n, err := rawInt64(raw, "ID")
-	if err != nil {
+	if err != nil || int64(T(n)) != n {
 		return 0, fmt.Errorf("ID cannot represent value: %s", describeRaw(raw))
 	}
 	return T(n), nil
