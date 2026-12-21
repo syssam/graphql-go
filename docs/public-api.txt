@@ -42,6 +42,7 @@ ext/otel: const AttrComplexity = attribute.Key("graphqlgo.operation.complexity")
 ext/otel: const AttrDepth = attribute.Key("graphqlgo.operation.depth")
 ext/otel: const AttrDocument = attribute.Key("graphql.document")
 ext/otel: const AttrErrorCount = attribute.Key("graphqlgo.response.error_count")
+ext/otel: const AttrFieldName = attribute.Key("graphqlgo.field.name")
 ext/otel: const AttrFieldObject = attribute.Key("graphqlgo.field.object")
 ext/otel: const AttrFieldPath = attribute.Key("graphqlgo.field.path")
 ext/otel: const AttrLoaderKeyErrors = attribute.Key("graphqlgo.loader.key_errors")
@@ -57,6 +58,7 @@ ext/otel: func New(opts ...Option) []graphql.ExecutorOption
 ext/otel: func ObserveDrain(d *drain.Drain, opts ...Option) (metric.Registration, error)
 ext/otel: func ObserveExecutor(e *graphql.Executor, opts ...Option) (metric.Registration, error)
 ext/otel: func WithAttributes(attrs ...attribute.KeyValue) Option
+ext/otel: func WithDeprecatedFieldMetrics(enabled bool) Option
 ext/otel: func WithDocument(enabled bool) Option
 ext/otel: func WithFieldSpans(enabled bool) Option
 ext/otel: func WithMeterProvider(mp metric.MeterProvider) Option

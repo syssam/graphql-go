@@ -24,7 +24,7 @@ put at roughly +16% over bare — small, not zero, and not a settled figure. The
 interceptor is able to replace a result, whether or not it uses that ability; an observer
 cannot change a result, so the engine never routes a field through that path for one, and a
 pure field keeps its typed writer regardless of what the observer does. What `ext/otel`'s own
-`fieldSpanObserver` then spends per field it actually observes — a `tracer.Start`, one
+`fieldObserver` then spends per field it actually spans — a `tracer.Start`, one
 `SetAttributes` call carrying two attributes and a `span.End()`, plus `RecordError` and
 `SetStatus` when the field errors, on every field including pure ones once `WithFieldSpans`
 is on — is real cost that these benchmarks do not measure and this file does not have a
@@ -33,6 +33,12 @@ after panic recovery sets the field error, so with recovery on (`WithRecover`, t
 panicking field's span now gets error status
 — the interceptor's plain `defer span.End()` ran during the panic's unwind, before recovery
 converted it, so a crashed field used to produce a span that looked clean.
+
+**`WithDeprecatedFieldMetrics` is opt-in for the same reason**: it rides the one `fieldObserver`,
+so turning it on alone installs an observer every field pays for in time. It counts on
+`FieldInfo.Deprecated`, read once at `NewSchema`, and caches one attribute set per deprecated
+coordinate, so a resolution allocates nothing (`TestDeprecatedFieldMetricsAllocateNothingPerField`).
+Its only dimensions are parent type and field name: an alias or argument value is client text.
 
 **Runtime metrics follow the OpenTelemetry runtime instrumentation, not grpc's channelz**: no
 introspection endpoint, just asynchronous instruments read on collection. `Executor.Stats()` is the

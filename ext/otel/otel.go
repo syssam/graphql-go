@@ -52,6 +52,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -87,6 +88,9 @@ const (
 	AttrDepth           = attribute.Key("graphqlgo.operation.depth")
 	AttrErrorCount      = attribute.Key("graphqlgo.response.error_count")
 	AttrFieldObject     = attribute.Key("graphqlgo.field.object")
+	// AttrFieldName is a field's name in its parent type's definition,
+	// never its alias: an alias is the client's text.
+	AttrFieldName = attribute.Key("graphqlgo.field.name")
 )
 
 type config struct {
@@ -98,10 +102,17 @@ type config struct {
 	recordQuery   bool
 	// nameMetrics puts a parsed operation's name on the request metrics.
 	nameMetrics bool
-	duration    metric.Float64Histogram
-	errors      metric.Int64Counter
-	active      metric.Int64UpDownCounter
-	attrs       []attribute.KeyValue
+	// deprecatedMetrics counts resolutions of deprecated fields.
+	deprecatedMetrics bool
+	duration          metric.Float64Histogram
+	errors            metric.Int64Counter
+	active            metric.Int64UpDownCounter
+	deprecated        metric.Int64Counter
+	// deprecatedSets holds one attribute option per deprecated field seen,
+	// keyed by fieldCoord, so a resolution does not build a set. Its keys
+	// are schema coordinates, so it is bounded by the schema.
+	deprecatedSets sync.Map
+	attrs          []attribute.KeyValue
 }
 
 // Option configures the instrumentation.
@@ -168,6 +179,24 @@ func WithOperationNameMetrics(enabled bool) Option {
 	return func(c *config) { c.nameMetrics = enabled }
 }
 
+// WithDeprecatedFieldMetrics counts each resolution of a field whose
+// definition carries @deprecated, on graphqlgo.field.deprecated.resolutions,
+// under graphqlgo.field.object and graphqlgo.field.name: the parent type and
+// the field as the schema names them. Neither the alias nor any argument is a
+// dimension, so the series are bounded by the schema's deprecated fields. A
+// field resolved once per element of a list counts once per element, and a
+// field that never runs -- skipped, under a null parent, or denied -- does
+// not count. A deprecated field with no series, or one whose rate stays at
+// zero, is one nobody resolves any more.
+//
+// It is off by default because it installs a FieldObserver, and every field
+// pays an observer's two interface calls whether or not it is deprecated;
+// with WithFieldSpans or WithResolverSpans on, it shares their observer and
+// adds a bool test. It allocates nothing per resolution.
+func WithDeprecatedFieldMetrics(enabled bool) Option {
+	return func(c *config) { c.deprecatedMetrics = enabled }
+}
+
 // New returns the executor options that install the instrumentation.
 func New(opts ...Option) []graphql.ExecutorOption {
 	c := newConfig(opts)
@@ -182,14 +211,19 @@ func New(opts ...Option) []graphql.ExecutorOption {
 	c.active, _ = c.meter.Int64UpDownCounter("graphql.server.active_requests",
 		metric.WithUnit("{request}"),
 		metric.WithDescription("GraphQL queries and mutations being served right now. Subscriptions are not counted; see graphqlgo.transport.active_connections."))
+	if c.deprecatedMetrics {
+		c.deprecated, _ = c.meter.Int64Counter("graphqlgo.field.deprecated.resolutions",
+			metric.WithUnit("{resolution}"),
+			metric.WithDescription("Resolutions of fields marked @deprecated."))
+	}
 
 	out := []graphql.ExecutorOption{
 		graphql.WithRequestInterceptor(graphql.RequestInterceptorFunc(c.interceptRequest)),
 		graphql.WithOperationInterceptor(graphql.OperationInterceptorFunc(c.interceptOperation)),
 		graphql.WithSubscriptionInterceptor(graphql.SubscriptionInterceptorFunc(c.interceptSubscription)),
 	}
-	if c.fieldSpans || c.resolverSpans {
-		out = append(out, graphql.WithFieldObserver(fieldSpanObserver{c}))
+	if c.fieldSpans || c.resolverSpans || c.deprecated != nil {
+		out = append(out, graphql.WithFieldObserver(fieldObserver{c}))
 	}
 	return out
 }
@@ -400,16 +434,20 @@ func (c *config) metricAttrs(kind, name string) []attribute.KeyValue {
 	return attrs
 }
 
-// fieldSpanObserver emits a span per field. It keeps no state: Start returns a
-// context carrying the span and EndField is handed that same context back, so
-// there is nothing to store between the two.
-type fieldSpanObserver struct{ c *config }
+// fieldObserver emits field spans and counts deprecated fields. It keeps no
+// span state: Start returns a context carrying the span and EndField is
+// handed that same context back, so there is nothing to store between the
+// two.
+type fieldObserver struct{ c *config }
 
-func (o fieldSpanObserver) spans(f graphql.FieldInfo) bool {
-	return o.c.fieldSpans || f.Resolver
+func (o fieldObserver) spans(f graphql.FieldInfo) bool {
+	return o.c.fieldSpans || (o.c.resolverSpans && f.Resolver)
 }
 
-func (o fieldSpanObserver) BeginField(ctx context.Context, f graphql.FieldInfo) context.Context {
+func (o fieldObserver) BeginField(ctx context.Context, f graphql.FieldInfo) context.Context {
+	if f.Deprecated && o.c.deprecated != nil {
+		o.c.deprecated.Add(ctx, 1, o.c.deprecatedSet(f)...)
+	}
 	if !o.spans(f) {
 		return ctx
 	}
@@ -425,7 +463,7 @@ func (o fieldSpanObserver) BeginField(ctx context.Context, f graphql.FieldInfo) 
 	return ctx
 }
 
-func (o fieldSpanObserver) EndField(ctx context.Context, f graphql.FieldInfo, err error) {
+func (o fieldObserver) EndField(ctx context.Context, f graphql.FieldInfo, err error) {
 	if !o.spans(f) {
 		// BeginField started nothing: the span in ctx is the parent's.
 		return
@@ -437,6 +475,24 @@ func (o fieldSpanObserver) EndField(ctx context.Context, f graphql.FieldInfo, er
 		span.SetStatus(codes.Error, err.Error())
 	}
 	span.End()
+}
+
+// fieldCoord is a field's schema coordinate.
+type fieldCoord struct{ object, field string }
+
+// deprecatedSet returns the counter's options for f, built the first time f
+// is seen. They are a slice so Add is passed it as is: a variadic argument
+// built at the call would be a fresh slice, and an interface call makes it
+// escape.
+func (c *config) deprecatedSet(f graphql.FieldInfo) []metric.AddOption {
+	k := fieldCoord{f.Object, f.Field}
+	if opts, ok := c.deprecatedSets.Load(k); ok {
+		return opts.([]metric.AddOption)
+	}
+	opts := []metric.AddOption{metric.WithAttributeSet(attribute.NewSet(
+		AttrFieldObject.String(f.Object), AttrFieldName.String(f.Field)))}
+	actual, _ := c.deprecatedSets.LoadOrStore(k, opts)
+	return actual.([]metric.AddOption)
 }
 
 // recordSpan applies the outcome of a response to a span. Field errors mark

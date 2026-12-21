@@ -201,6 +201,7 @@ regD, err := otel.ObserveDrain(d)              // long-lived connections
 | `graphqlgo.executor.requests_unbounded` | **it is 1 on anything a client you do not control can reach.** No depth, complexity or cost limit is set, which is the default; the executor also says so once in the log when it is built. |
 | `graphqlgo.transport.active_connections` | grows without bound, or does not fall during a drain. |
 | `graphql.server.active_requests` | queries and mutations only; subscriptions never appear here. |
+| `graphqlgo.field.deprecated.resolutions` by `graphqlgo.field.object` and `.name` | never alerts; a deprecated field with no series, or whose rate stays at zero over a release cycle, is one nobody resolves and can go. Opt-in: `otel.WithDeprecatedFieldMetrics(true)`. |
 
 `graphql.server.*` names are the generic concept, `graphqlgo.*` this engine's.
 There is no per-operation dimension, deliberately, to keep cardinality bounded.
