@@ -6,7 +6,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/gofiber/contrib/v3/websocket v1.3.1
 	github.com/gofiber/fiber/v3 v3.7.0
-	github.com/syssam/graphql-go v1.0.0
+	github.com/syssam/graphql-go v0.0.0-00010101000000-000000000000
 	github.com/valyala/fasthttp v1.80.0
 	github.com/vektah/gqlparser/v2 v2.5.64
 )
@@ -30,3 +30,5 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 )
+
+replace github.com/syssam/graphql-go => ../../

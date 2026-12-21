@@ -3,7 +3,7 @@ module github.com/syssam/graphql-go/ext/otel
 go 1.27
 
 require (
-	github.com/syssam/graphql-go v1.0.0
+	github.com/syssam/graphql-go v0.0.0-00010101000000-000000000000
 	github.com/vektah/gqlparser/v2 v2.5.64
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/metric v1.47.0
@@ -22,3 +22,5 @@ require (
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 )
+
+replace github.com/syssam/graphql-go => ../../
