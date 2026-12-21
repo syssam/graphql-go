@@ -296,8 +296,7 @@ func (h *sseHandler) subscribe(c fiber.Ctx, req *graphql.Request) error {
 			// it came about -- the source closed, or a flush found nobody
 			// reading. Cancelling ends the executor's pump; draining hands
 			// back the responses it had already built, and unblocks it if it
-			// is mid-send into the unbuffered channel. gqlsse simply returns
-			// and leaves those to the garbage collector.
+			// is mid-send into the unbuffered channel. gqlsse does the same.
 			//
 			// The drain cannot hang. The pump closes this channel on its way
 			// out, and both points it can be parked at -- reading the

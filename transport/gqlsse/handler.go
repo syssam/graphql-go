@@ -11,6 +11,7 @@
 package gqlsse
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -280,6 +281,8 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request, req *graphql
 	}
 	defer leave()
 
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	events, err := h.exec.Subscribe(ctx, req)
 	if err != nil {
 		if se, ok := errors.AsType[*graphql.SubscribeError](err); ok {
@@ -293,6 +296,17 @@ func (h *Handler) subscribe(w http.ResponseWriter, r *http.Request, req *graphql
 		h.writeResponse(w, http.StatusInternalServerError, httpreq.InternalError())
 		return
 	}
+	// Runs before leave, so a drain waits for the pump and not only for this
+	// handler's writes: cancelling ends the pump, and reading events to its
+	// close waits out the event it was writing and releases what it had
+	// built. It cannot hang: the pump closes events on its way out, and both
+	// points it parks at select on the operation context.
+	defer func() {
+		cancel()
+		for resp := range events {
+			resp.Release()
+		}
+	}()
 
 	rc := http.NewResponseController(w)
 	out := h.timed(w, rc)
