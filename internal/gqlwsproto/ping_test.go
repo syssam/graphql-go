@@ -56,3 +56,38 @@ func TestServeWaitsForAPingInFlight(t *testing.T) {
 		t.Fatal("ping write still in flight after Serve returned")
 	}
 }
+
+// ctxPingSocket holds every ping write until the write's own context ends,
+// as a write stalled on a half-closed TCP connection does when the driver
+// sets no write timeout.
+type ctxPingSocket struct {
+	*fakeSocket
+	pingStarted chan struct{}
+	once        sync.Once
+}
+
+func (s *ctxPingSocket) Write(ctx context.Context, data []byte) error {
+	if strings.Contains(string(data), `"ping"`) {
+		s.once.Do(func() { close(s.pingStarted) })
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return s.fakeSocket.Write(ctx, data)
+}
+
+// Teardown waits for the ping goroutine, so its write has to be cancelled
+// first. It runs under the connection's life context, which the handshake
+// does not replace and cancelAll does not reach: a stalled ping held Serve
+// until the driver's write timeout, and forever with none.
+func TestServeCancelsAStalledPingOnTeardown(t *testing.T) {
+	sock := &ctxPingSocket{fakeSocket: newFakeSocket(), pingStarted: make(chan struct{})}
+	sock.in <- []byte(initMsg)
+	done := serveWith(sock, Config{InitTimeout: time.Minute, PingInterval: 5 * time.Millisecond, Exec: newPersistedExecutor(t)})
+	<-sock.pingStarted
+	_ = sock.Close(1000, "bye")
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not return: teardown is waiting on a ping write nothing cancelled")
+	}
+}

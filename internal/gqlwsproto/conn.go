@@ -35,6 +35,7 @@ func Serve(ctx context.Context, sock Socket, cfg Config) {
 		ctx:         ctx,
 		cancel:      cancel,
 		life:        ctx,
+		cancelLife:  cancel,
 		subs:        make(map[string]*operation),
 		streams:     streams,
 		stopStreams: stopStreams,
@@ -158,6 +159,9 @@ type conn struct {
 	// a write under ctx racing the expiry turned that 1001 into an abnormal
 	// closure (TestHookExpiryCancelsNoWrite).
 	life context.Context
+	// cancelLife ends life. Only teardown calls it, after every operation has
+	// finished, to release a ping write stalled on a dead peer.
+	cancelLife context.CancelFunc
 
 	// stopOnDone unregisters the close that fires when the connection context
 	// ends; nil until the handshake succeeds.
@@ -222,10 +226,14 @@ func (c *conn) serve() {
 		c.cancelAll()
 		c.wg.Wait()
 		// The ping goroutine writes too, and the drivers close the descriptor
-		// the moment Serve returns. It is waited for here, after cancelAll
-		// has cancelled the context its write runs under, rather than in
-		// stopPing, which runs first and would wait on a write nothing had
-		// cancelled yet.
+		// the moment Serve returns. It is waited for here rather than in
+		// stopPing, which runs first. Its write runs under life, which the
+		// handshake does not replace and cancelAll does not reach, so life is
+		// cancelled first: a ping stalled on a half-closed socket otherwise
+		// held Serve for the driver's write timeout, or forever with none.
+		// Every operation has finished by now, so nothing else writes under
+		// it.
+		c.cancelLife()
 		if c.pinged != nil {
 			<-c.pinged
 		}
