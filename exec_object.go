@@ -80,6 +80,17 @@ func (st *execState) writeFieldValue(ctx context.Context, w *jsonw.Writer, obj *
 	// -1 on a field that declares nothing, so the ordinary path pays one
 	// compare on a struct already in cache.
 	if st.decision != nil && f.authIdx >= 0 {
+		// A withheld field writes without resolving, so it would otherwise
+		// reach neither checkpoint below: a lazy list of them would be
+		// drained to its end past the limit and past cancellation. Checked
+		// here, inside the guarded branch, so the unguarded path pays nothing.
+		if w.OverLimit() {
+			return false
+		}
+		if err := ctx.Err(); err != nil {
+			st.recordCancellation(ctx, err)
+			return false
+		}
 		if done, ok := st.enforceAuth(ctx, w, f, path, ord); done {
 			return ok
 		}
@@ -520,6 +531,14 @@ func (st *execState) writeList(ctx context.Context, w *jsonw.Writer, v any, t *a
 	failed := false
 	var slab pathSlab
 	writeElem := func(i int, e any) bool {
+		// A failed nullable field is nulled and the list goes on, so the
+		// field-level cancellation check alone would pull a lazy source to
+		// its end after the request ended. drainList checks at the same rate.
+		if i&63 == 63 && ctx.Err() != nil {
+			st.recordCancellation(ctx, ctx.Err())
+			failed = true
+			return false
+		}
 		em := w.Mark()
 		if !st.writeValue(ctx, w, e, t.Elem, shape.elem, f, slab.index(path, i)) {
 			if t.Elem.NonNull || w.LimitExceeded() {
@@ -608,8 +627,10 @@ func (st *execState) writeListGuarded(ctx context.Context, w *jsonw.Writer, v an
 		// rewound, so resolving what follows spends I/O on a response nobody
 		// will see and appends one error per element, every one of them
 		// reporting the index of the first. The limit check covers the Deny
-		// and Null branches, which do not go through writeElem's own.
-		if failed || w.LimitExceeded() {
+		// and Null branches, which do not go through writeElem's own, and so
+		// has to report: LimitExceeded only reads a trip some OverLimit made,
+		// and a list of withheld elements makes none.
+		if failed || w.OverLimit() {
 			failed = true
 			break
 		}
