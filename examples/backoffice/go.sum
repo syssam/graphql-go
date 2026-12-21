@@ -70,8 +70,8 @@ github.com/syssam/velox/contrib/graphql v1.0.0 h1:2ykBhFstem1Ewe4L93/jYqKkTTZcXr
 github.com/syssam/velox/contrib/graphql v1.0.0/go.mod h1:ATOqlCmrlUW80aW233ltk80V4SbJ16wJTIl4SooSFaU=
 github.com/syssam/velox/contrib/veloxotel v1.0.0 h1:qQ2pw2LdSzWe/kYOX0euVw92NVmjc1NvAGLgHbktNF0=
 github.com/syssam/velox/contrib/veloxotel v1.0.0/go.mod h1:fvNnX1iP8fA3J86oz2nc1Mqk/Kw+jRxg1ChNJAmQ1Xo=
-github.com/vektah/gqlparser/v2 v2.5.64 h1:N32yM6hQ6Kd5RdjCCEJsUrbCebVoA9yLLMOIa88Mkk0=
-github.com/vektah/gqlparser/v2 v2.5.64/go.mod h1:nILRSUbsWDTuf8hSmAgFxuYh0SaMZdkvl6JSEbkJX8g=
+github.com/vektah/gqlparser/v2 v2.5.67 h1:On7u4oLxAsKvHmhpCY8zq4zBFOfdIFyX9e3pkynZtEs=
+github.com/vektah/gqlparser/v2 v2.5.67/go.mod h1:zvBIwPFFi54dqSxQ+pf+c0YG8XFG9BeYbGXCm1mXT7A=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
 go.opentelemetry.io/auto/sdk v1.2.1/go.mod h1:KRTj+aOaElaLi+wW1kO/DZRXwkF4C5xPbEe3ZiIhN7Y=
 go.opentelemetry.io/otel v1.47.0 h1:j7ALJ/zgkS7Z6aeJW09p8VC9804bC+PpeTfCD4XPnOM=
