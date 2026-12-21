@@ -407,6 +407,10 @@ func (e *Executor) runSubscriptionEvent(ctx context.Context, oc *OperationContex
 	fd := src.def
 
 	f := *src
+	// The arguments were decoded when the stream opened, and the substituted
+	// executor below yields the event without reading them, so decoding them
+	// again would spend a full argument decode on every event for nothing.
+	f.dynamicArgs, f.freshArgs = false, false
 	if fd.leaf {
 		writeAny, typ := fd.writeAny, fd.typ
 		f.exec.writeLeaf = func(_ context.Context, w *jsonw.Writer, _, _ any, _ *FieldContext) error {
