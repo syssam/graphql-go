@@ -46,7 +46,7 @@ deployment fits fewer replicas per node.
 
 **What is a wash.** Compile time. graphql-go emits nine times less code but it
 compiles no faster, because generic instantiation costs roughly eight times
-more per line. The build-time win is in *generation* — 95x faster, 105x less
+more per line. The build-time win is in *generation* — 95x faster, 56x less
 memory — and in incremental rebuilds, not in the compiler.
 
 ## Subscriptions

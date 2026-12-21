@@ -145,11 +145,6 @@ the formatter in grammar order, and brings gqlparser's own prelude up to the
 same revision. Ten cases across `schema_test.yml` in the parser and validator,
 plus a source file in the formatter's golden corpus.
 
-It has landed, so `introDirective.directives` in `introspection.go` should now
-return `d.def.Directives` instead of `nil`, at which point a deprecated
-directive actually reports as one. That is an engine change and has not been
-made.
-
 ## How the patches were checked
 
 Each was mutation tested: the fix was broken on purpose and the suite had to

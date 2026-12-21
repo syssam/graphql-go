@@ -14,7 +14,7 @@ missing is what only time, releases and users produce:
 
 | Blocker | Evidence | What clears it |
 |---|---|---|
-| No release | graphql-go has no tag; consumers pin commits. velox is v1.0.0-rc.1 (pinned by commit), pre-release, with breaking changes allowed without a deprecation cycle. | Tag graphql-go; ship velox v1.0 with the COMPATIBILITY.md guarantees in force. |
+| No release | graphql-go has no tag; consumers pin commits. velox's one tag, v1.0.0-rc.1 (2026-11-27), is long behind its main branch, which consumers -- `examples/backoffice` among them -- pin by commit; until v1.0.0 it makes breaking changes without a deprecation cycle. | Tag graphql-go; ship velox v1.0 with the COMPATIBILITY.md guarantees in force. |
 | No production hours | `docs/operations.md`: "This engine has not served a real request outside a benchmark." | Run one non-critical internal service behind the company's existing gateway, shadowing a known-good one, and compare. |
 | One maintainer | Both repositories. | A second owner for each, and a security contact that is not the author. |
 | No external security review | Authorization, input coercion, validation and the transports are reviewed and fuzzed in-repo only; an in-repo adversarial pass found the three issues below. | An independent review of `authz*`, `coerce.go` and `transport/`; [`external-review.md`](external-review.md) is its scope, with what the in-repo passes already found. |
@@ -105,6 +105,7 @@ without introspection enabled (fixed upstream in gqlparser v2.5.59, which memoiz
   the same box.
 - Behaviour across a PostgreSQL failover, and under connection-pool
   exhaustion at the database's own limit.
-- gqlgen is still in velox's root module graph, for the gqlgen side of its
-  GraphQL support; a server generated with `graphqlgen.WithoutGQLGen()` links
-  none of it (`examples/backoffice`: 0 gqlgen packages).
+- gqlgen is in velox's module graph only through `velox/contrib/graphql`,
+  whose gqlgen runtime is one of its two GraphQL backends; velox's root module
+  requires none of it, and a server on the graphql-go backend links none of
+  it (`examples/backoffice`: 0 gqlgen packages).

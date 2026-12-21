@@ -120,9 +120,10 @@ types.
   could not otherwise choose between `Drop` and `Deny`; that it was missing at
   all says the shape has not been used widely enough to be settled.
 - **`WaveCoordinator`.** It exists for extension authors who schedule their own
-  batched work, and `loader` is the only thing that has ever driven it. The
-  protocol — `OnReady`, `Park`, `Unpark` — is right for that one consumer and
-  untested against a second.
+  batched work. `loader` drives all of it; the one consumer outside this
+  repository, velox's `contrib/graphql/veloxgql/graphqlgo`, parks and unparks
+  its edge batches with `Park` and `Unpark` and never calls `OnReady`. The
+  protocol has not been tested against a consumer that needs more than that.
 - **`QueryCost`.** Adding a field to it is source-compatible; changing what an
   existing one means is not, and `Connections` and `Actual` are both recent
   enough that their defaults may move.
