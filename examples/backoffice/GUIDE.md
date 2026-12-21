@@ -434,10 +434,13 @@ On PostgreSQL instead of the in-memory SQLite:
 
     go run ./cmd/server -driver postgres -dsn 'postgres://user:pass@localhost/backoffice?sslmode=disable'
 
-The pool keeps as many connections idle as it may open (`configurePool`,
-20 by default, `Config.MaxConns`); `database/sql` keeps two, and on
-PostgreSQL the reconnects that follow cost 9% of a replica's CPU and 37% of
-a page's time under concurrent load (`BenchmarkOrderHistoryPageParallel`).
+PostgreSQL runs on a pgx pool through velox's `veloxpgx`: at most
+`Config.MaxConns` connections (20 by default), each kept until it has been
+idle five minutes. SQLite runs on `database/sql`, whose pool `configurePool`
+sets to keep as many idle as it may open: `database/sql` keeps two, and when
+PostgreSQL ran on it too, the reconnects that followed cost 9% of a
+replica's CPU and 37% of a page's time under concurrent load
+(`BenchmarkOrderHistoryPageParallel`).
 The whole suite runs on a server too, one database per test:
 
     BACKOFFICE_POSTGRES='postgres://postgres:pass@localhost:5432/postgres?sslmode=disable' go test -race ./...

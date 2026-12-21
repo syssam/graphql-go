@@ -33,7 +33,7 @@ Everything below is what makes that fork cheap.
 | Query depth, complexity and cost limits, priced per connection page | `limits.go` (`Connections: true`) |
 | Persisted and trusted documents (Meta and Shopify style) | `ext/apq`, `ext/trusted` |
 | Rate limiting by cost | `ext/throttle` |
-| Tracing and metrics, from a field to the SQL it ran | `ext/otel` (`WithResolverSpans`), `otelsql`; `examples/backoffice/tracing.go` wires both and a test checks every statement lands under its resolver |
+| Tracing and metrics, from a field to the SQL it ran | `ext/otel` (`WithResolverSpans`), velox's `contrib/veloxotel`; `examples/backoffice/tracing.go` wires both and a test checks every statement lands under its resolver |
 | Federation (Apollo router), including gqlc-generated subgraphs | `fed/` (`SubgraphFS`), gqlc `federation: true`; `examples/backoffice`'s `store.Entities` answers a router's batch in one query per type |
 | Graceful drain of HTTP, SSE and WebSocket | `transport/drain` |
 | Introspection off in production | `DisableIntrospection()` |
@@ -54,7 +54,8 @@ ran:
 - A **foreign-key violation on PostgreSQL** was reported as a duplicate: the
   example matched SQLite's message text (fixed; the CI job above found it).
 - `database/sql`'s default pool spent **9% of CPU** reconnecting on PostgreSQL
-  under load (fixed; `configurePool`, -37% per request).
+  under load (fixed; `configurePool`, -37% per request; PostgreSQL now runs on
+  a pgx pool, through velox's `veloxpgx`).
 - A WebSocket token expiring during a write dropped the socket without the
   **1001** that makes clients re-authenticate (fixed; graphql-go gqlws).
 - Connection cost priced `first: 1` as fifty rows per level, which refuses

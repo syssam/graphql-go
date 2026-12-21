@@ -12,7 +12,7 @@ import (
 	"github.com/syssam/velox/untyped"
 )
 
-const _ = veloxgql.GeneratedCodeIsVersion33
+const _ = veloxgql.GeneratedCodeIsVersion35
 
 // MarshalGQL writes e as its value of the GraphQL enum OrderStatus.
 func (e OrderStatus) MarshalGQL(w io.Writer) {
@@ -127,7 +127,8 @@ func WithOrderFilter(where *OrderWhereInput) OrderPaginateOption {
 
 // PaginateQuery is the connection to the Order nodes q returns, filtered by
 // where, ordered by the key, and paged by the other arguments: velox.Query's
-// Paginate. q must not be ordered, and must select the key.
+// Paginate. q may be ordered by expressions and by the node's own columns,
+// which come before orderBy, and must select the key.
 func (*Order) PaginateQuery(
 	ctx context.Context, q velox.Query[Order],
 	after *veloxgql.Cursor, first *int, before *veloxgql.Cursor, last *int,

@@ -11,14 +11,14 @@ replace github.com/syssam/graphql-go/ext/otel => ../../ext/otel
 replace github.com/syssam/graphql-go/transport/gqlecho => ../../transport/gqlecho
 
 require (
-	github.com/XSAM/otelsql v0.44.0
+	github.com/jackc/pgx/v5 v5.11.0
 	github.com/labstack/echo/v5 v5.4.7
-	github.com/lib/pq v1.12.3
-	github.com/syssam/graphql-go v0.0.0-20261130181741-1a67ed02da81
+	github.com/syssam/graphql-go v1.0.0
 	github.com/syssam/graphql-go/ext/otel v0.0.0-00010101000000-000000000000
 	github.com/syssam/graphql-go/transport/gqlecho v0.0.0-00010101000000-000000000000
-	github.com/syssam/velox v1.0.0-rc.1.0.20261201020733-33a450051581
-	github.com/syssam/velox/contrib/graphql v1.0.0-rc.1.0.20261201020733-33a450051581
+	github.com/syssam/velox v1.0.0
+	github.com/syssam/velox/contrib/graphql v1.0.0
+	github.com/syssam/velox/contrib/veloxotel v1.0.0
 	github.com/vektah/gqlparser/v2 v2.5.64
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
@@ -38,7 +38,6 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
-	github.com/jackc/pgx/v5 v5.11.0 // indirect
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect

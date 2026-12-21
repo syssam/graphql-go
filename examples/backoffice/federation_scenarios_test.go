@@ -123,7 +123,7 @@ func TestScenarioRouterFetchKeepsOwnership(t *testing.T) {
 		t.Errorf("customer 2 reached orders %v through the router, want 2,5,8: %s", seen, got)
 	}
 	orders := stmtsOn(stmts, "orders")
-	if len(orders) != 1 || !strings.Contains(orders[0], `"customer_id" = `) {
+	if len(orders) != 1 || !strings.Contains(orders[0], quoted(t, "customer_id")+" = ") {
 		t.Errorf("the router's order fetch must be one query carrying the ownership filter: %v", orders)
 	}
 

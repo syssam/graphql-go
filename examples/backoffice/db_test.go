@@ -55,13 +55,23 @@ func database(t testing.TB) (driver, dsn string) {
 	return driver, dsn
 }
 
+// quoted is name as velox writes it in SQL on t's database: in backquotes
+// on SQLite, in double quotes on PostgreSQL.
+func quoted(t testing.TB, name string) string {
+	t.Helper()
+	if driver, _ := database(t); driver == "sqlite" {
+		return "`" + name + "`"
+	}
+	return `"` + name + `"`
+}
+
 // postgresDatabase creates a database for t and drops it when t ends; it is
 // registered before the app is started, so it is dropped after the app stops.
 func postgresDatabase(t testing.TB) string {
 	t.Helper()
 	sum := sha256.Sum256([]byte(t.Name()))
 	name := "backoffice_" + hex.EncodeToString(sum[:8])
-	admin, err := sql.Open("postgres", postgresURL)
+	admin, err := sql.Open("pgx", postgresURL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +82,7 @@ func postgresDatabase(t testing.TB) string {
 		}
 	}
 	t.Cleanup(func() {
-		admin, err := sql.Open("postgres", postgresURL)
+		admin, err := sql.Open("pgx", postgresURL)
 		if err != nil {
 			return
 		}
@@ -101,15 +111,15 @@ func testConfig(t testing.TB) Config {
 func openDB(t testing.TB, opts ...velox.Option) *velox.DB {
 	t.Helper()
 	driver, dsn := database(t)
-	sqlDB, err := sql.Open(driver, dsn)
+	d, err := open(driver, dsn, 0, append([]velox.Option{service.ReadRules()}, opts...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := migrateUp(t.Context(), driver, sqlDB); err != nil {
+	t.Cleanup(d.close)
+	if err := migrateUp(t.Context(), driver, d.sql); err != nil {
 		t.Fatal(err)
 	}
-	return velox.Open(dialects[driver], sqlDB, append([]velox.Option{service.ReadRules()}, opts...)...)
+	return d.db
 }
 
 // withSQL hands record the text of every statement the app's DB sends, as

@@ -11,7 +11,7 @@ import (
 	"github.com/syssam/velox/untyped"
 )
 
-const _ = veloxgql.GeneratedCodeIsVersion33
+const _ = veloxgql.GeneratedCodeIsVersion35
 
 // Warehouse is the edge warehouse: the Warehouse it leads to, or nil. It is
 // read in one query with the same edge of every row on s's page.
@@ -76,8 +76,9 @@ type StockEdge struct {
 type StockPaginateOption struct{}
 
 // PaginateQuery is the connection to the Stock nodes q returns, ordered by the
-// key, and paged by the other arguments: velox.Query's Paginate. q must not be
-// ordered, and must select the key.
+// key, and paged by the other arguments: velox.Query's Paginate. q may be
+// ordered by expressions and by the node's own columns, which come before
+// orderBy, and must select the key.
 func (*Stock) PaginateQuery(
 	ctx context.Context, q velox.Query[Stock],
 	after *veloxgql.Cursor, first *int, before *veloxgql.Cursor, last *int,
@@ -145,7 +146,7 @@ type CreateStockInput struct {
 // gqlgraph.MaxIDs IDs, is BAD_USER_INPUT naming the field. See "Mutations" in
 // the documentation of package github.com/syssam/velox/contrib/graphql.
 func (in CreateStockInput) Setters() ([]velox.Setter[Stock], error) {
-	var set []velox.Setter[Stock]
+	set := make([]velox.Setter[Stock], 0, 3)
 	set = append(set, Stocks.Quantity.Set(in.Quantity))
 	set = append(set, Stocks.Warehouse.Set(in.WarehouseID))
 	set = append(set, Stocks.Product.Set(in.ProductID))

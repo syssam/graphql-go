@@ -55,7 +55,7 @@ type Config struct {
 	// reports the one chosen.
 	Addr string
 	// Driver is "sqlite" (modernc.org/sqlite, the default) or "postgres"
-	// (github.com/lib/pq).
+	// (a pgx pool, through velox's veloxpgx).
 	Driver string
 	// DSN is the driver's data source.
 	DSN string

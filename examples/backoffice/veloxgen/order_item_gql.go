@@ -11,7 +11,7 @@ import (
 	"github.com/syssam/velox/untyped"
 )
 
-const _ = veloxgql.GeneratedCodeIsVersion33
+const _ = veloxgql.GeneratedCodeIsVersion35
 
 // Order is the edge order: the Order it leads to, or nil. It is read in one
 // query with the same edge of every row on o's page.
@@ -78,8 +78,9 @@ type OrderItemEdge struct {
 type OrderItemPaginateOption struct{}
 
 // PaginateQuery is the connection to the OrderItem nodes q returns, ordered by
-// the key, and paged by the other arguments: velox.Query's Paginate. q must not
-// be ordered, and must select the key.
+// the key, and paged by the other arguments: velox.Query's Paginate. q may be
+// ordered by expressions and by the node's own columns, which come before
+// orderBy, and must select the key.
 func (*OrderItem) PaginateQuery(
 	ctx context.Context, q velox.Query[OrderItem],
 	after *veloxgql.Cursor, first *int, before *veloxgql.Cursor, last *int,

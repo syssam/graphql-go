@@ -41,7 +41,7 @@ func TestScenarioTracesReachFromFieldToSQL(t *testing.T) {
 		t.Fatalf("no Query.customers span among %d", len(spans))
 	}
 	isSQL := func(s sdktrace.ReadOnlySpan) bool {
-		return strings.Contains(s.InstrumentationScope().Name, "otelsql")
+		return s.InstrumentationScope().Name == "github.com/syssam/velox/contrib/veloxotel"
 	}
 	// under reports whether s descends from a resolver span, and which.
 	under := func(s sdktrace.ReadOnlySpan) string {
@@ -63,7 +63,7 @@ func TestScenarioTracesReachFromFieldToSQL(t *testing.T) {
 		}
 	}
 	if sqlSpans == 0 {
-		t.Fatal("the page ran no traced SQL; otelsql is not wired")
+		t.Fatal("the page ran no traced SQL; veloxotel is not wired")
 	}
 	var fromCustomers int
 	for _, s := range spans {

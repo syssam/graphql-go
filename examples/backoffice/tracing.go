@@ -1,9 +1,8 @@
 package backoffice
 
 import (
-	"database/sql"
-
-	"github.com/XSAM/otelsql"
+	"github.com/syssam/velox"
+	"github.com/syssam/velox/contrib/veloxotel"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/fx"
 
@@ -25,15 +24,15 @@ type Tracing struct {
 	TracerProvider trace.TracerProvider `optional:"true"`
 }
 
-// openSQL opens the database, through otelsql when tracing is on: velox runs
-// every statement through database/sql, so instrumenting there sees them
-// all, edge batches included, under the context of the resolver that ran
-// them.
-func openSQL(driver, dsn string, tr Tracing) (*sql.DB, error) {
+// tracingDBOptions trace every statement velox runs when tracing is on, with
+// veloxotel: one span per statement, edge batches included, under the
+// context of the resolver that ran it, on either driver. They go after the
+// app's own options, as veloxotel asks.
+func tracingDBOptions(tr Tracing) []velox.Option {
 	if tr.TracerProvider == nil {
-		return sql.Open(driver, dsn)
+		return nil
 	}
-	return otelsql.Open(driver, dsn, otelsql.WithTracerProvider(tr.TracerProvider))
+	return []velox.Option{veloxotel.Option(veloxotel.Config{TracerProvider: tr.TracerProvider})}
 }
 
 // tracingOptions go first, so the operation span covers the authorizer and

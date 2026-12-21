@@ -150,8 +150,9 @@ func TestScenarioCustomersSeeOnlyTheirOwnOrders(t *testing.T) {
 			t.Errorf("order %s of customer %s reached customer 2", e.Node.ID, e.Node.Customer.ID)
 		}
 	}
+	owner := quoted(t, "customer_id") + " = "
 	for _, st := range stmtsOn(stmts, "orders") {
-		if !strings.Contains(st, `WHERE "customer_id" = `) && !strings.Contains(st, ` AND "customer_id" = `) {
+		if !strings.Contains(st, "WHERE "+owner) && !strings.Contains(st, " AND "+owner) {
 			t.Errorf("an order read without the ownership filter in SQL: %s", st)
 		}
 	}

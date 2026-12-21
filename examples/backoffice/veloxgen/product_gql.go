@@ -12,7 +12,7 @@ import (
 	"github.com/syssam/velox/untyped"
 )
 
-const _ = veloxgql.GeneratedCodeIsVersion33
+const _ = veloxgql.GeneratedCodeIsVersion35
 
 // Category is the edge category: the Category it leads to, or nil. It is read
 // in one query with the same edge of every row on p's page.
@@ -104,8 +104,9 @@ func WithProductFilter(where *ProductWhereInput) ProductPaginateOption {
 
 // PaginateQuery is the connection to the Product nodes q returns, filtered by
 // where, ordered by orderBy and then the key, and paged by the other arguments:
-// velox.Query's Paginate. q must not be ordered, and must select the key and
-// the order columns.
+// velox.Query's Paginate. q may be ordered by expressions and by the node's own
+// columns, which come before orderBy, and must select the key and the order
+// columns.
 func (*Product) PaginateQuery(
 	ctx context.Context, q velox.Query[Product],
 	after *veloxgql.Cursor, first *int, before *veloxgql.Cursor, last *int,
@@ -315,7 +316,7 @@ type CreateProductInput struct {
 // gqlgraph.MaxIDs IDs, is BAD_USER_INPUT naming the field. See "Mutations" in
 // the documentation of package github.com/syssam/velox/contrib/graphql.
 func (in CreateProductInput) Setters() ([]velox.Setter[Product], error) {
-	var set []velox.Setter[Product]
+	set := make([]velox.Setter[Product], 0, 4)
 	set = append(set, Products.Sku.Set(in.Sku))
 	set = append(set, Products.Name.Set(in.Name))
 	set = append(set, Products.PriceCents.Set(in.PriceCents))
@@ -340,7 +341,7 @@ type UpdateProductInput struct {
 // gqlgraph.MaxIDs IDs, is BAD_USER_INPUT naming the field. See "Mutations" in
 // the documentation of package github.com/syssam/velox/contrib/graphql.
 func (in UpdateProductInput) Setters() ([]velox.Setter[Product], error) {
-	var set []velox.Setter[Product]
+	set := make([]velox.Setter[Product], 0, 4)
 	if v := in.Sku; v != nil {
 		set = append(set, Products.Sku.Set(*v))
 	}

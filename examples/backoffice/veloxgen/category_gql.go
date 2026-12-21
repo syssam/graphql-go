@@ -11,7 +11,7 @@ import (
 	"github.com/syssam/velox/untyped"
 )
 
-const _ = veloxgql.GeneratedCodeIsVersion33
+const _ = veloxgql.GeneratedCodeIsVersion35
 
 // Products is the edge products: a connection to the Product nodes it leads to.
 // Its queries batch with the same edge of every row on c's page.
@@ -80,7 +80,8 @@ func WithCategoryFilter(where *CategoryWhereInput) CategoryPaginateOption {
 
 // PaginateQuery is the connection to the Category nodes q returns, filtered by
 // where, ordered by the key, and paged by the other arguments: velox.Query's
-// Paginate. q must not be ordered, and must select the key.
+// Paginate. q may be ordered by expressions and by the node's own columns,
+// which come before orderBy, and must select the key.
 func (*Category) PaginateQuery(
 	ctx context.Context, q velox.Query[Category],
 	after *veloxgql.Cursor, first *int, before *veloxgql.Cursor, last *int,
@@ -198,7 +199,7 @@ type CreateCategoryInput struct {
 // gqlgraph.MaxIDs IDs, is BAD_USER_INPUT naming the field. See "Mutations" in
 // the documentation of package github.com/syssam/velox/contrib/graphql.
 func (in CreateCategoryInput) Setters() ([]velox.Setter[Category], error) {
-	var set []velox.Setter[Category]
+	set := make([]velox.Setter[Category], 0, 1)
 	set = append(set, Categories.Name.Set(in.Name))
 	return gqlgraph.Validate("CreateCategoryInput", &categoryType, set)
 }
@@ -216,7 +217,7 @@ type UpdateCategoryInput struct {
 // gqlgraph.MaxIDs IDs, is BAD_USER_INPUT naming the field. See "Mutations" in
 // the documentation of package github.com/syssam/velox/contrib/graphql.
 func (in UpdateCategoryInput) Setters() ([]velox.Setter[Category], error) {
-	var set []velox.Setter[Category]
+	set := make([]velox.Setter[Category], 0, 1)
 	if v := in.Name; v != nil {
 		set = append(set, Categories.Name.Set(*v))
 	}

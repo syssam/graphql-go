@@ -11,7 +11,7 @@ import (
 	"github.com/syssam/velox/untyped"
 )
 
-const _ = veloxgql.GeneratedCodeIsVersion33
+const _ = veloxgql.GeneratedCodeIsVersion35
 
 // Orders is the edge orders: a connection to the Order nodes it leads to. Its
 // queries batch with the same edge of every row on c's page.
@@ -72,8 +72,9 @@ type CustomerEdge struct {
 type CustomerPaginateOption struct{}
 
 // PaginateQuery is the connection to the Customer nodes q returns, ordered by
-// the key, and paged by the other arguments: velox.Query's Paginate. q must not
-// be ordered, and must select the key.
+// the key, and paged by the other arguments: velox.Query's Paginate. q may be
+// ordered by expressions and by the node's own columns, which come before
+// orderBy, and must select the key.
 func (*Customer) PaginateQuery(
 	ctx context.Context, q velox.Query[Customer],
 	after *veloxgql.Cursor, first *int, before *veloxgql.Cursor, last *int,
@@ -138,7 +139,7 @@ type CreateCustomerInput struct {
 // gqlgraph.MaxIDs IDs, is BAD_USER_INPUT naming the field. See "Mutations" in
 // the documentation of package github.com/syssam/velox/contrib/graphql.
 func (in CreateCustomerInput) Setters() ([]velox.Setter[Customer], error) {
-	var set []velox.Setter[Customer]
+	set := make([]velox.Setter[Customer], 0, 2)
 	set = append(set, Customers.Name.Set(in.Name))
 	set = append(set, Customers.Email.Set(in.Email))
 	return gqlgraph.Validate("CreateCustomerInput", &customerType, set)
@@ -158,7 +159,7 @@ type UpdateCustomerInput struct {
 // gqlgraph.MaxIDs IDs, is BAD_USER_INPUT naming the field. See "Mutations" in
 // the documentation of package github.com/syssam/velox/contrib/graphql.
 func (in UpdateCustomerInput) Setters() ([]velox.Setter[Customer], error) {
-	var set []velox.Setter[Customer]
+	set := make([]velox.Setter[Customer], 0, 2)
 	if v := in.Name; v != nil {
 		set = append(set, Customers.Name.Set(*v))
 	}

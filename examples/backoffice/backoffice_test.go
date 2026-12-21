@@ -688,9 +688,16 @@ func TestStopWaitsOutAnUnusedConnection(t *testing.T) {
 // message, never with the driver's text, which is logged instead.
 func TestUnclassifiedErrorsAreMasked(t *testing.T) {
 	a := start(t, fx.Decorate(func(*velox.DB) *velox.DB {
-		closed := openDB(t)
-		_ = velox.Pool(closed).Close()
-		return closed
+		// A closed database fails every statement with an error no service
+		// classifies. velox.Pool has no *sql.DB to close on PostgreSQL,
+		// whose DB runs on a pgx pool, so close closes what open opened.
+		driver, dsn := database(t)
+		d, err := open(driver, dsn, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.close()
+		return d.db
 	}))
 	r := a.post(`{ categories { name } }`)
 	if len(r.Errors) != 1 || r.Errors[0].Extensions.Code != "INTERNAL_SERVER_ERROR" || r.Errors[0].Message != "internal error" {
