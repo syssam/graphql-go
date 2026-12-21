@@ -205,11 +205,13 @@ both become `X` and collide, which the `graphql` tag would turn into a compile e
 must be untouched -- because "prefix everything" passes the negative half on its own.
 
 **`goIdent` spells names as Go does (2026-12, a pre-v1 break).** It splits on `_` and where a
-lower-case letter meets anything else (ST1003's boundaries), capitalizes each word, and writes a
+lower-case letter meets anything else (ST1003's boundaries) or a digit meets a capital (`v1Id` →
+`V1ID`), capitalizes each word, and writes a
 word on ST1003's default initialism list -- copied from `honnef.co/go/tools/config`, not
 guessed -- in capitals, also before a plural `s` (`userIds` → `UserIDs`). Letters already in
 capitals stay, so `SKU` and `HTTPServer` are untouched, and an underscore between digits stays
-(`v1_2`). Enum constants still lower-case the value first, so `CREATED_AT` → `SortCreatedAt`.
+(`v1_2`). An enum constant lower-cases the value first only when it has no lower-case letter,
+so `CREATED_AT` → `SortCreatedAt` and `createdAt` → `SortCreatedAt` (it was `SortCreatedat`).
 More SDL names now meet (`user_id`/`userId` → `UserID`); `checkIdentifiers` and
 `checkNameCollisions` already compare derived names, so that stays a refusal naming both
 (`TestUncompilableIdentifiersAreRefused`'s snake/camel cases; `TestGoIdentFollowsGoInitialisms`,

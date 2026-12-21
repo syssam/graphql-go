@@ -111,7 +111,7 @@ func (b *builder) checkEnumConstants() error {
 			continue
 		}
 		for _, ev := range b.schema.Types[name].EnumValues {
-			ident := name + goIdent(strings.ToLower(ev.Name))
+			ident := name + enumConstIdent(ev.Name)
 			key := [2]string{pkg(name), ident}
 			prev, taken := names[key]
 			switch {
@@ -171,7 +171,7 @@ func (b *builder) checkIdentifiers() error {
 		exported(name)
 		add := fold("enum values")
 		for _, ev := range b.schema.Types[name].EnumValues {
-			add(name+goIdent(strings.ToLower(ev.Name)), name+"."+ev.Name)
+			add(name+enumConstIdent(ev.Name), name+"."+ev.Name)
 		}
 	}
 	for _, name := range b.typeNames(ast.Scalar) {

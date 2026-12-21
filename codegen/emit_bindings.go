@@ -54,7 +54,7 @@ func (b *builder) bindEnums(w *strings.Builder, group string) {
 		for _, ev := range def.EnumValues {
 			c, declared := b.manifest.enumConstant(name, ev.Name)
 			if !declared {
-				c = name + goIdent(strings.ToLower(ev.Name))
+				c = name + enumConstIdent(ev.Name)
 			}
 			w.WriteString("\t\t\t" + b.modelRef(name, c) + ": \"" + ev.Name + "\",\n")
 		}

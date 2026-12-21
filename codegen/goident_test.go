@@ -63,6 +63,11 @@ func TestGoIdentFollowsGoInitialisms(t *testing.T) {
 		{"ideas", "Ideas"},
 		{"identity", "Identity"},
 		{"maxStorageGb", "MaxStorageGb"},
+		// An initialism after a digit is still a word of its own.
+		{"v1Id", "V1ID"},
+		{"sha256Id", "Sha256ID"},
+		{"oauth2Url", "Oauth2URL"},
+		{"http2Server", "HTTP2Server"},
 	} {
 		if got := goIdent(c.in); got != c.want {
 			t.Errorf("goIdent(%q) = %q, want %q", c.in, got, c.want)
@@ -227,5 +232,26 @@ func TestBuilds(t *testing.T) {
 	run.Dir = dir
 	if out, err := run.CombinedOutput(); err != nil {
 		t.Fatalf("the generated schema does not build: %v\n%s", err, out)
+	}
+}
+
+// An enum value is lower-cased before it is spelled only when it is all
+// upper case: lower-casing createdAt first lost its word boundary and made
+// CreatedAt into Createdat.
+func TestEnumConstIdent(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ in, want string }{
+		{"CREATED_AT", "CreatedAt"},
+		{"ACTIVE", "Active"},
+		{"HTTP_ERROR", "HTTPError"},
+		{"V2", "V2"},
+		{"createdAt", "CreatedAt"},
+		{"userId", "UserID"},
+		{"Active", "Active"},
+		{"active", "Active"},
+	} {
+		if got := enumConstIdent(c.in); got != c.want {
+			t.Errorf("enumConstIdent(%q) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }

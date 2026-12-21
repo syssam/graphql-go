@@ -125,8 +125,20 @@ func goIdent(name string) string {
 	return s
 }
 
+// enumConstIdent spells an enum value as the suffix of its Go constant. Only
+// an all-upper-case value is lower-cased first, which is what turns
+// CREATED_AT into CreatedAt: lower-casing createdAt as well lost the boundary
+// between its words and spelled it Createdat.
+func enumConstIdent(value string) string {
+	if strings.IndexFunc(value, unicode.IsLower) < 0 {
+		value = strings.ToLower(value)
+	}
+	return goIdent(value)
+}
+
 // identWords splits a name into words at ST1003's boundaries. An underscore
-// separating two digits stays, as a word of its own.
+// separating two digits stays, as a word of its own, and a digit followed by
+// an upper-case letter ends a word, so v1Id is v, 1, Id and spells V1ID.
 func identWords(name string) []string {
 	runes := []rune(name)
 	var words []string
@@ -146,7 +158,9 @@ func identWords(name string) []string {
 			start, i = j, j-1
 			continue
 		}
-		if i+1 < len(runes) && unicode.IsLower(runes[i]) && !unicode.IsLower(runes[i+1]) && runes[i+1] != '_' {
+		if i+1 < len(runes) && runes[i+1] != '_' &&
+			(unicode.IsLower(runes[i]) && !unicode.IsLower(runes[i+1]) ||
+				unicode.IsDigit(runes[i]) && unicode.IsUpper(runes[i+1])) {
 			words = append(words, string(runes[start:i+1]))
 			start = i + 1
 		}

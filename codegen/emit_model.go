@@ -23,7 +23,7 @@ func (b *builder) emitModel(group string) string {
 		body.WriteString("type " + name + " string\n\nconst (\n")
 		consts := make([]string, 0, len(def.EnumValues))
 		for _, ev := range def.EnumValues {
-			c := name + goIdent(strings.ToLower(ev.Name))
+			c := name + enumConstIdent(ev.Name)
 			consts = append(consts, c)
 			writeDoc(&body, "\t", ev.Description)
 			body.WriteString("\t" + c + " " + name + " = \"" + ev.Name + "\"\n")
