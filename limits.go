@@ -30,13 +30,17 @@ import (
 //   - @cost(weight:) on a field is its weight, and on an object, scalar or
 //     enum is the weight of every field returning that type that has no
 //     @cost of its own; a field returning an interface or union weighs what
-//     its costliest member declares. An entry in FieldWeight wins over
+//     its costliest member declares, a member without @cost weighing one.
+//     An entry in FieldWeight wins over
 //     either. The weight is the field's, charged once, not once per list
 //     element as Apollo's router charges it.
 //   - @listSize(assumedSize:) replaces DefaultListSize for the field, and
 //     slicingArguments replaces ListArguments, largest value still winning.
 //     sizedFields sends the field's page size to the named lists of the type
-//     it returns and to nothing else, whether or not Connections is set.
+//     it returns and to nothing else, whether or not Connections is set;
+//     a field that is itself a list is priced at DefaultListSize of them.
+//     A field without @listSize inherits its interfaces', and two that
+//     differ are a NewSchema error.
 //     requireOneSlicingArgument is not enforced: a field with none of its
 //     slicing arguments is priced by assumedSize or DefaultListSize, and
 //     one with several by the largest.
@@ -512,7 +516,19 @@ func fieldCostAs(f *planField, w costWalk, size int) int {
 		if !ok {
 			n = defaultListSize(f, w)
 		}
-		return costAdd(weight, setCost(f.sub, w.withPaid(false), spec.sized, n))
+		set := setCost(f.sub, w.withPaid(false), spec.sized, n)
+		// The page size and assumedSize are the named lists', so a field
+		// that is itself a list has no length of its own to read: it takes
+		// the default list size, or the one an enclosing connection gave it,
+		// rather than one.
+		if f.def != nil && f.def.typ != nil && f.def.typ.Elem != nil {
+			outer := w.cfg.defaultList()
+			if size >= 0 {
+				outer = size
+			}
+			set = costMul(set, outer)
+		}
+		return costAdd(weight, set)
 	}
 
 	mult, childPaid := 1, false

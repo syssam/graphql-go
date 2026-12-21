@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/syssam/graphql-go/internal/fedlink"
@@ -234,17 +235,35 @@ func (c *costDirectives) specFor(obj *objectType, fd *fieldDef) *fieldCostSpec {
 		spec = *own
 	}
 	if spec.slicing == nil && spec.sized == nil && !spec.hasAssumed {
+		// Every interface is read, not the first that declares one: two that
+		// disagree would leave the answer to the order of the implements
+		// clause, so that is a build error and the field declares its own.
+		var from string
+		var inherited *fieldCostSpec
 		for _, iface := range obj.def.Interfaces {
 			def := c.b.ast.Types[iface]
 			if def == nil {
 				continue
 			}
-			if f := def.Fields.ForName(fd.name); f != nil {
-				if in := c.fields[f]; in != nil && (in.slicing != nil || in.sized != nil || in.hasAssumed) {
-					spec.assumedSize, spec.hasAssumed, spec.slicing, spec.sized = in.assumedSize, in.hasAssumed, in.slicing, in.sized
-					break
-				}
+			f := def.Fields.ForName(fd.name)
+			if f == nil {
+				continue
 			}
+			in := c.fields[f]
+			if in == nil || (in.slicing == nil && in.sized == nil && !in.hasAssumed) {
+				continue
+			}
+			if inherited == nil {
+				from, inherited = iface, in
+				continue
+			}
+			if !sameListSize(inherited, in) {
+				c.b.errorf("%s: inherits a different @listSize from %s and from %s; declare @listSize on the field itself", coordinate(obj.name, fd.name), from, iface)
+				break
+			}
+		}
+		if inherited != nil {
+			spec.assumedSize, spec.hasAssumed, spec.slicing, spec.sized = inherited.assumedSize, inherited.hasAssumed, inherited.slicing, inherited.sized
 		}
 	}
 	if !spec.hasWeight {
@@ -264,11 +283,23 @@ func (c *costDirectives) returnWeight(name string) (int, bool) {
 	if def == nil || !def.IsAbstractType() {
 		return 0, false
 	}
-	best, found := 1, false
+	// A member without @cost weighs the default of one, so it counts in the
+	// maximum; starting the maximum at one instead made members that all
+	// weigh zero weigh one.
+	best, found := 0, false
 	for _, member := range c.b.ast.GetPossibleTypes(def) {
-		if w, ok := c.types[member.Name]; ok {
-			best, found = max(best, w), true
+		w, ok := c.types[member.Name]
+		if !ok {
+			w = 1
 		}
+		best, found = max(best, w), found || ok
 	}
 	return best, found
+}
+
+// sameListSize reports whether two @listSize readings price a field alike.
+func sameListSize(a, b *fieldCostSpec) bool {
+	return a.hasAssumed == b.hasAssumed && a.assumedSize == b.assumedSize &&
+		slices.Equal(a.slicing, b.slicing) && (a.slicing == nil) == (b.slicing == nil) &&
+		slices.Equal(a.sized, b.sized) && (a.sized == nil) == (b.sized == nil)
 }
