@@ -77,11 +77,15 @@ memory on a 200-entity schema, measured at 82 MB after auto-bind landed against
 - **During development each module resolves the others through `replace`
   directives to relative paths**, as `benchmarks/` and `compare/` already did,
   and requires them at `v0.0.0-00010101000000-000000000000`. A consumer ignores
-  a dependency's `replace`, but not its `require`: **at the first tag, each
+  a dependency's `replace`, but not its `require`: **at each tag, each
   published module's requirement of the root must become the tagged version**
   (tags `vX.Y.Z`, `codegen/vX.Y.Z`, `ext/otel/vX.Y.Z`,
-  `transport/gqlecho/vX.Y.Z`, `transport/gqlfiber/vX.Y.Z`). The replaces can
-  stay for development, as OpenTelemetry's own repository keeps them.
+  `transport/gqlecho/vX.Y.Z`, `transport/gqlfiber/vX.Y.Z`). The tagged go.mod
+  also has no `replace`: `go install` refuses a module that has one, so
+  `go install .../codegen/cmd/gqlc@vX.Y.Z` would fail. `scripts/release.sh`
+  does this in three steps (tag the root; push; commit the four's requires
+  and tag them; put the replaces back), and `TestReleaseScriptTagsEveryPublishedModule`
+  keeps its list of modules in step with `publishedModules`.
 
 ## What was not split
 

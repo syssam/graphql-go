@@ -99,3 +99,18 @@ cd examples/blog && go generate
 
 CI fails if the checked-in output differs from what the generator produces,
 or if a file the generator writes was never committed.
+
+## Releases
+
+The five published modules are released together, at one version, with
+`scripts/release.sh`. It never pushes; each step prints what to push next.
+
+```sh
+scripts/release.sh root v1.2.3      # tag the root; push it
+scripts/release.sh modules v1.2.3   # the four require the root's tag, with no replace; commit, tag; push
+scripts/release.sh dev v1.2.3       # put the replaces back; push
+```
+
+A tagged go.mod has no `replace`, as `go install` refuses one that has, so
+the `modules` step needs the root's tag pushed first. Run `scripts/ci-local.sh`
+before the first step.

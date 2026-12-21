@@ -102,3 +102,22 @@ func TestRootModuleRequiresNoSplitDependency(t *testing.T) {
 		t.Error("the root go.mod has a tool directive; gqlc is a tool of the codegen module, and would put x/tools back in the root's graph")
 	}
 }
+
+// TestReleaseScriptTagsEveryPublishedModule: scripts/release.sh tags the
+// published modules this file lists, no more and no fewer, so a module added
+// here is released with the others at the same version.
+func TestReleaseScriptTagsEveryPublishedModule(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("scripts", "release.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed []string
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if rest, ok := strings.CutPrefix(line, "modules=("); ok {
+			listed = strings.Fields(strings.TrimSuffix(rest, ")"))
+		}
+	}
+	if !slices.Equal(listed, publishedModules) {
+		t.Errorf("scripts/release.sh tags %v, want publishedModules %v", listed, publishedModules)
+	}
+}
