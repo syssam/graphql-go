@@ -63,7 +63,11 @@ type fieldDef struct {
 	pure        bool
 	schedulable bool
 	wrapped     bool
-	args        *inputDecoder
+	// deprecated and deprecationReason are what @deprecated says, read once
+	// here so FieldInfo copies them instead of reading directives per field.
+	deprecated        bool
+	deprecationReason string
+	args              *inputDecoder
 
 	// Leaf fields write their value directly.
 	writeLeaf func(ctx context.Context, w *jsonw.Writer, parent, args any, fc *FieldContext) error
@@ -314,6 +318,9 @@ func (b *schemaBuilder) resolveFields(s *Schema, obj *objectType, ob *objectBind
 			pure:   spec.pure,
 		}
 		fd.schedulable = (!spec.pure || spec.concurrent) && !spec.inline
+		if dep, reason := deprecation(def.Directives); dep {
+			fd.deprecated, fd.deprecationReason = true, *reason
+		}
 		var err error
 		if spec.compose != nil {
 			err = spec.compose(b, s, obj, def, fd)

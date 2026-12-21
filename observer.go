@@ -19,6 +19,15 @@ type FieldInfo struct {
 	// was handed. A tracer that wants to see where time and queries go
 	// spans these and skips the rest.
 	Resolver bool
+	// Deprecated reports whether the field's definition carries @deprecated,
+	// and DeprecationReason is its reason, the specification's default "No
+	// longer supported" when none is given. They are two fields because
+	// @deprecated(reason: "") is valid: an empty reason cannot also mean "not
+	// deprecated". Both are read once at NewSchema, so carrying them costs a
+	// request nothing. Counting their use is how a schema owner learns when a
+	// deprecated field can be removed.
+	Deprecated        bool
+	DeprecationReason string
 
 	pathParent *pathNode
 }

@@ -289,3 +289,77 @@ func TestFieldInfoPathMatchesFieldContextPath(t *testing.T) {
 		}
 	}
 }
+
+type deprecationObserver struct {
+	mu   sync.Mutex
+	seen map[string]FieldInfo
+}
+
+func (o *deprecationObserver) BeginField(ctx context.Context, f FieldInfo) context.Context {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.seen[f.Object+"."+f.Field] = f
+	return ctx
+}
+
+func (o *deprecationObserver) EndField(context.Context, FieldInfo, error) {}
+
+type deprecatedThing struct{ X int }
+
+// FieldInfo carries a field's deprecation so an observer can count the use of
+// deprecated fields without reading the schema. Both write paths build a
+// FieldInfo, so a pure leaf and a resolved composite are asked about; the
+// explicit empty reason is the case that rules out "an empty reason means
+// not deprecated".
+func TestFieldInfoReportsDeprecation(t *testing.T) {
+	s, err := NewSchema(SDL(`
+		type Thing { x: Int! @deprecated(reason: "gone") y: Int! }
+		type Query {
+			plain: String!
+			bare: String! @deprecated
+			reasoned: String! @deprecated(reason: "use plain")
+			empty: String! @deprecated(reason: "")
+			thing: Thing @deprecated(reason: "use plain")
+		}`),
+		Object[deprecatedThing]("Thing",
+			Field("x", func(d *deprecatedThing) int { return d.X }),
+			Field("y", func(d *deprecatedThing) int { return d.X })),
+		Query(
+			Field("plain", func(Root) string { return "p" }),
+			Field("bare", func(Root) string { return "b" }),
+			Field("reasoned", func(Root) string { return "r" }),
+			Field("empty", func(Root) string { return "e" }),
+			Resolve("thing", func(context.Context, Root) (*deprecatedThing, error) { return &deprecatedThing{X: 1}, nil })),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &deprecationObserver{seen: map[string]FieldInfo{}}
+	resp := NewExecutor(s, WithFieldObserver(o)).Execute(context.Background(), &Request{Query: `{ plain bare reasoned empty thing { x y } }`})
+	defer resp.Release()
+	if len(resp.Errors) > 0 {
+		t.Fatal(resp.Errors)
+	}
+
+	for coord, want := range map[string]struct {
+		deprecated bool
+		reason     string
+	}{
+		"Query.plain":    {false, ""},
+		"Query.bare":     {true, "No longer supported"},
+		"Query.reasoned": {true, "use plain"},
+		"Query.empty":    {true, ""},
+		"Query.thing":    {true, "use plain"},
+		"Thing.x":        {true, "gone"},
+		"Thing.y":        {false, ""},
+	} {
+		f, ok := o.seen[coord]
+		if !ok {
+			t.Errorf("%s was never observed", coord)
+			continue
+		}
+		if f.Deprecated != want.deprecated || f.DeprecationReason != want.reason {
+			t.Errorf("%s: Deprecated=%v DeprecationReason=%q, want %v %q", coord, f.Deprecated, f.DeprecationReason, want.deprecated, want.reason)
+		}
+	}
+}
