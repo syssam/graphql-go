@@ -330,6 +330,7 @@ graphql: type SubscriptionInterceptor interface { InterceptSubscription(ctx cont
 graphql: type SubscriptionInterceptorFunc func(ctx context.Context, oc *OperationContext, next SubscriptionHandler) (<-chan *Response, error)
 graphql: type WaveCoordinator struct { }
 graphql: type Writer jsonw.Writer
+graphql: var ErrPanic = errors.New("graphql: recovered panic")
 loader: func (l *Loader[K, V]) Clear(ctx context.Context, key K)
 loader: func (l *Loader[K, V]) Load(ctx context.Context, key K) (V, error)
 loader: func (l *Loader[K, V]) LoadMany(ctx context.Context, keys []K) ([]V, error)

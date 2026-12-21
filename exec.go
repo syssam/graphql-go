@@ -1032,6 +1032,12 @@ func (st *execState) recovered(ctx context.Context, r any, path *pathNode, f *pl
 	return &panicError{value: r}
 }
 
+// ErrPanic matches, by errors.Is, the error a recovered panic in a resolver,
+// a type resolver or an authorizer is presented as. An ErrorPresenter uses it
+// to log or count panics apart from ordinary errors; the panic's value and
+// stack are logged where it was recovered and are not carried here.
+var ErrPanic = errors.New("graphql: recovered panic")
+
 // panicError is the error presented for a recovered panic. Its message is
 // fixed so that internal details never leak to clients.
 type panicError struct {
@@ -1039,6 +1045,10 @@ type panicError struct {
 }
 
 func (p *panicError) Error() string { return internalMessage }
+
+// Is reports ErrPanic, so a presenter outside this package can tell a panic
+// from any other error without matching the type's name.
+func (p *panicError) Is(target error) bool { return target == ErrPanic }
 
 func (p *panicError) GraphQLExtensions() map[string]any {
 	return map[string]any{"code": CodeInternal}
