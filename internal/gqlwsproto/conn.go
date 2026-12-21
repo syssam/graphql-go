@@ -452,7 +452,13 @@ func (c *conn) subscribe(msg InMessage) bool {
 	// which is where the HTTP handlers resolve it too. A miss returns before
 	// the id is registered or a subscription slot is taken.
 	if c.cfg.ResolvePersisted != nil {
-		if resp := c.cfg.ResolvePersisted(req); resp != nil {
+		if resp, retry := c.cfg.ResolvePersisted(req); resp != nil {
+			if !retry {
+				// A refusal never ran, so it ends the operation the way a
+				// request error from the executor does.
+				c.finishWithErrors(nil, msg.ID, resp.Errors)
+				return true
+			}
 			c.persistedResult(msg.ID, resp)
 			return true
 		}

@@ -190,11 +190,14 @@ func WithCSRFPrevention(enabled bool, headers ...string) RequestOption {
 
 // resolvePersisted adapts the cache to the WebSocket protocol's hook, and
 // returns nil when no cache is configured so the protocol pays nothing.
-func (c *config) resolvePersisted() func(*graphql.Request) *graphql.Response {
+func (c *config) resolvePersisted() func(*graphql.Request) (*graphql.Response, bool) {
 	if c.apq == nil {
 		return nil
 	}
-	return func(r *graphql.Request) *graphql.Response { return apq.Resolve(c.apq, r) }
+	return func(r *graphql.Request) (*graphql.Response, bool) {
+		resp := apq.Resolve(c.apq, r)
+		return resp, apq.IsRetryHandshake(resp)
+	}
 }
 
 // WithPersistedQueries enables automatic persisted queries backed by cache,

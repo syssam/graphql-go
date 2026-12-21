@@ -107,11 +107,14 @@ func WithPersistedQueries(cache apq.Cache) Option { return func(h *Handler) { h.
 
 // resolvePersisted adapts the cache to the protocol's hook, and returns nil
 // when no cache is configured so the protocol pays nothing for the feature.
-func (h *Handler) resolvePersisted() func(*graphql.Request) *graphql.Response {
+func (h *Handler) resolvePersisted() func(*graphql.Request) (*graphql.Response, bool) {
 	if h.apq == nil {
 		return nil
 	}
-	return func(r *graphql.Request) *graphql.Response { return apq.Resolve(h.apq, r) }
+	return func(r *graphql.Request) (*graphql.Response, bool) {
+		resp := apq.Resolve(h.apq, r)
+		return resp, apq.IsRetryHandshake(resp)
+	}
 }
 
 // WithDrain registers every connection with d, so d.Shutdown winds them down:

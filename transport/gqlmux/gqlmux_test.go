@@ -193,9 +193,9 @@ func TestASafelistGivenOnceCoversEveryTransport(t *testing.T) {
 		if got.ID != "2" {
 			continue // the complete of operation 1
 		}
-		// A persisted-query refusal is sent as a result rather than as a
-		// protocol error, so what matters is what it carries.
-		if !strings.Contains(string(got.Payload), "PersistedQueryNotInList") || strings.Contains(string(got.Payload), `"data"`) {
+		// A refusal is the operation's error, as any request that never ran
+		// is; only the retry handshake is sent as a result.
+		if got.Type != "error" || !strings.Contains(string(got.Payload), "PersistedQueryNotInList") || strings.Contains(string(got.Payload), `"data"`) {
 			t.Errorf("WebSocket: an unregistered query was answered: %+v", got)
 		}
 		break

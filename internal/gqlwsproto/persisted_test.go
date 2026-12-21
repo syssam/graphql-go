@@ -30,8 +30,8 @@ func TestPersistedMissIsNextAndComplete(t *testing.T) {
 	done := serveWith(sock, Config{
 		InitTimeout: time.Minute,
 		MaxSubs:     10,
-		ResolvePersisted: func(*graphql.Request) *graphql.Response {
-			return miss
+		ResolvePersisted: func(*graphql.Request) (*graphql.Response, bool) {
+			return miss, true
 		},
 	})
 	time.Sleep(50 * time.Millisecond)
@@ -50,6 +50,38 @@ func TestPersistedMissIsNextAndComplete(t *testing.T) {
 	}
 }
 
+// A refusal is not the handshake: a safelist's PersistedQueryNotInList asks
+// for nothing to be retried, and a request that never ran ends with error, as
+// one the executor refuses does. Sent as next then complete it read as an
+// operation that ran and produced errors.
+func TestPersistedRefusalIsError(t *testing.T) {
+	sock := newFakeSocket()
+	sock.in <- []byte(initMsg)
+	sock.in <- []byte(subscribeHashOnly)
+
+	refusal := &graphql.Response{Errors: []*graphql.Error{
+		graphql.Errorf("PersistedQueryNotInList").WithCode("PERSISTED_QUERY_NOT_IN_LIST"),
+	}}
+	done := serveWith(sock, Config{
+		InitTimeout: time.Minute,
+		MaxSubs:     10,
+		ResolvePersisted: func(*graphql.Request) (*graphql.Response, bool) {
+			return refusal, false
+		},
+	})
+	time.Sleep(50 * time.Millisecond)
+	_ = sock.Close(1000, "done")
+	<-done
+
+	got := sock.types()
+	if slicesContains(got, "next") || slicesContains(got, "complete") || !slicesContains(got, "error") {
+		t.Fatalf("message types = %v, want connection_ack then error", got)
+	}
+	if !wrote(sock, "PersistedQueryNotInList") {
+		t.Fatal("the refusal never reached the client")
+	}
+}
+
 // A hook that fills in the query lets the operation run normally, which is the
 // registered-hash path.
 func TestPersistedHitRunsTheOperation(t *testing.T) {
@@ -62,10 +94,10 @@ func TestPersistedHitRunsTheOperation(t *testing.T) {
 		Exec:        newPersistedExecutor(t),
 		InitTimeout: time.Minute,
 		MaxSubs:     10,
-		ResolvePersisted: func(r *graphql.Request) *graphql.Response {
+		ResolvePersisted: func(r *graphql.Request) (*graphql.Response, bool) {
 			saw = r
 			r.Query = "{ hello }"
-			return nil
+			return nil, false
 		},
 	})
 	time.Sleep(50 * time.Millisecond)
@@ -138,12 +170,12 @@ func TestAPersistedSubscribeUnderALiveIDIsADuplicate(t *testing.T) {
 		sock.in <- []byte(subscribeSub)
 		done := serveWith(sock, Config{
 			Exec: graphql.NewExecutor(s), InitTimeout: time.Minute, MaxSubs: 10,
-			ResolvePersisted: func(r *graphql.Request) *graphql.Response {
+			ResolvePersisted: func(r *graphql.Request) (*graphql.Response, bool) {
 				if r.Query != "" {
-					return nil
+					return nil, false
 				}
 				resolved++
-				return &graphql.Response{Errors: []*graphql.Error{graphql.Errorf("PersistedQueryNotFound")}}
+				return &graphql.Response{Errors: []*graphql.Error{graphql.Errorf("PersistedQueryNotFound")}}, true
 			},
 		})
 		synctest.Wait()

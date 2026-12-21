@@ -61,10 +61,14 @@ type Config struct {
 	// nothing but the root package; the transports, which already import
 	// ext/apq for their HTTP handlers, supply it.
 	//
-	// A response it returns is sent as next then complete, never as error:
-	// the client is expected to read PersistedQueryNotFound and retry with
-	// the full query text, and graphql-ws treats error as terminal.
-	ResolvePersisted func(*graphql.Request) *graphql.Response
+	// retry reports that the response asks the client to send the query text
+	// (apq.IsRetryHandshake). That response is sent as next then complete,
+	// never as error: the client is expected to read PersistedQueryNotFound
+	// and retry, and graphql-ws treats error as terminal. Any other response
+	// is a refusal -- a safelist's PersistedQueryNotInList, a hash that does
+	// not match -- and is sent as error, as every other request that never
+	// ran is.
+	ResolvePersisted func(*graphql.Request) (resp *graphql.Response, retry bool)
 
 	// MaxConnectionAge, when positive, drains a connection once it has been
 	// open this long, give or take 10% so that connections opened together
