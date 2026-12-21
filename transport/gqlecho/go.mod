@@ -2,12 +2,10 @@ module github.com/syssam/graphql-go/transport/gqlecho
 
 go 1.27
 
-replace github.com/syssam/graphql-go => ../../
-
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/labstack/echo/v5 v5.4.7
-	github.com/syssam/graphql-go v0.0.0-00010101000000-000000000000
+	github.com/syssam/graphql-go v1.0.0
 )
 
 require (

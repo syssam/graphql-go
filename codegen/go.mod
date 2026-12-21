@@ -2,10 +2,8 @@ module github.com/syssam/graphql-go/codegen
 
 go 1.27
 
-replace github.com/syssam/graphql-go => ../
-
 require (
-	github.com/syssam/graphql-go v0.0.0-00010101000000-000000000000
+	github.com/syssam/graphql-go v1.0.0
 	github.com/vektah/gqlparser/v2 v2.5.64
 	golang.org/x/tools v0.52.0
 	gopkg.in/yaml.v3 v3.0.1

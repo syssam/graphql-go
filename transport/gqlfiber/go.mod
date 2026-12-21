@@ -2,13 +2,11 @@ module github.com/syssam/graphql-go/transport/gqlfiber
 
 go 1.27
 
-replace github.com/syssam/graphql-go => ../../
-
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/gofiber/contrib/v3/websocket v1.3.1
 	github.com/gofiber/fiber/v3 v3.7.0
-	github.com/syssam/graphql-go v0.0.0-00010101000000-000000000000
+	github.com/syssam/graphql-go v1.0.0
 	github.com/valyala/fasthttp v1.80.0
 	github.com/vektah/gqlparser/v2 v2.5.64
 )
