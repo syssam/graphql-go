@@ -182,7 +182,7 @@ var exeSuffix = func() string {
 func generatorPackage(engine string) string {
 	switch engine {
 	case "gqlc":
-		return "github.com/syssam/graphql-go/cmd/gqlc"
+		return "github.com/syssam/graphql-go/codegen/cmd/gqlc"
 	case "gqlgen":
 		return "./gen"
 	}

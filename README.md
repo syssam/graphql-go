@@ -45,7 +45,20 @@ straight into a pooled JSON buffer.
 go get github.com/syssam/graphql-go
 ```
 
-Go 1.27 or newer.
+Go 1.27 or newer. The engine, `gqlhttp`, `gqlsse`, `gqlws`, `gqlmux` and the
+other extensions are that one module. Four parts are modules of their own, so
+that what they depend on stays out of the graph of a project that does not use
+them, and each is a second `go get`:
+
+```sh
+go get -tool github.com/syssam/graphql-go/codegen/cmd/gqlc   # gqlc, and codegen as a library
+go get github.com/syssam/graphql-go/ext/otel                 # OpenTelemetry
+go get github.com/syssam/graphql-go/transport/gqlecho        # Echo v5
+go get github.com/syssam/graphql-go/transport/gqlfiber       # Fiber v3
+```
+
+[`docs/module-layout.md`](docs/module-layout.md) has the measurements behind
+the split.
 
 The API reference is godoc -- `go doc github.com/syssam/graphql-go`, and
 [`doc.go`](doc.go) is the overview worth reading before writing any binding.
@@ -279,7 +292,7 @@ pre-decoded and response keys pre-serialized, and abstract types expanded
 through a memo so the plan stays a DAG rather than a tree. The request path
 writes JSON straight into a pooled buffer, with no reflection on it at all.
 
-**Code generation.** `cmd/gqlc` emits models, args structs, a `Resolver`
+**Code generation.** `codegen/cmd/gqlc` emits models, args structs, a `Resolver`
 interface and bindings from SDL alone -- it never loads Go packages -- splitting
 into per-group packages when more than one group is present.
 `codegen.Config.Manifest` binds GraphQL types and fields to Go types outright
@@ -293,7 +306,7 @@ loading only their export data rather than a whole module.
 `gqlfiber` for Echo v5 and Fiber v3.
 All five serve every operation kind, so a client needs one endpoint, and they
 share one set of CSRF, body-limit and content-negotiation rules that
-`transport/equivalence_test.go` proves by driving real requests through all six
+`transport/equivalence/equivalence_test.go` proves by driving real requests through all six
 HTTP-carrying handlers. `transport/drain` winds down what `http.Server.Shutdown`
 cannot: an SSE stream is a request that never ends and a WebSocket is hijacked,
 which `Shutdown` neither closes nor waits for. Connection age and idle limits
@@ -378,7 +391,7 @@ execution and memory in [`compare/`](compare), build cost in
 [`docs/benchmarks.md`](docs/benchmarks.md), and the official GraphQL over HTTP
 audit in [`docs/graphql-http-audit.md`](docs/graphql-http-audit.md) — 0 errors,
 all 13 MUST requirements met. Bindings can be generated from
-SDL with [`cmd/gqlc`](cmd/gqlc).
+SDL with [`codegen/cmd/gqlc`](codegen/cmd/gqlc).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and
 [SECURITY.md](SECURITY.md) to report a vulnerability. Licensed under the

@@ -6,7 +6,7 @@ graphql-go and `gqlc`, with the old and new servers diffed on one database.
 
 For how to configure the port, `preset: gqlgen` in `gqlc.yaml` reads gqlgen's
 directives, tags and list shapes, and `autoBind` and `models` carry over; see
-[`cmd/gqlc/README.md`](../cmd/gqlc/README.md).
+[`codegen/cmd/gqlc/README.md`](../codegen/cmd/gqlc/README.md).
 
 ## HTTP status of a request error
 

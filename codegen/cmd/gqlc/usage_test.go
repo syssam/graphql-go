@@ -89,7 +89,7 @@ func TestHelpNamesEveryKeyAndFlag(t *testing.T) {
 // leaves it.
 func TestFormatVersion(t *testing.T) {
 	main := func(version string, replace *debug.Module, settings ...debug.BuildSetting) *debug.BuildInfo {
-		return &debug.BuildInfo{GoVersion: "go1.27.1", Main: debug.Module{Path: "github.com/syssam/graphql-go", Version: version, Replace: replace}, Settings: settings}
+		return &debug.BuildInfo{GoVersion: "go1.27.1", Main: debug.Module{Path: "github.com/syssam/graphql-go/codegen", Version: version, Replace: replace}, Settings: settings}
 	}
 	rev := debug.BuildSetting{Key: "vcs.revision", Value: "05f0bb43786e2c1a9f"}
 	for name, c := range map[string]struct {
@@ -97,7 +97,7 @@ func TestFormatVersion(t *testing.T) {
 		want string
 	}{
 		"a released version, as go tool in a project requiring it": {main("v1.2.3", nil), "gqlc v1.2.3 go1.27.1"},
-		// go tool where go.mod replaces graphql-go with a checkout.
+		// go tool where go.mod replaces the codegen module with a checkout.
 		"a replaced version": {main("v0.0.0-20260926154251-135bb6be891a", &debug.Module{Path: "../..", Version: "(devel)"}),
 			"gqlc v0.0.0-20260926154251-135bb6be891a => ../.. (devel) go1.27.1"},
 		// go build in a checkout: the pseudo-version has the commit already.

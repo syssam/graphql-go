@@ -148,7 +148,7 @@ scaffold:                         # which type implements each group
   # ...
 ```
 
-`cmd/gqlc/README.md` says what each key does.
+`codegen/cmd/gqlc/README.md` says what each key does.
 
 ## 2. Generate the code
 
@@ -360,7 +360,7 @@ edit loop per entity: `graph/product` imports the product service alone, so
 changing the order service recompiles `graph/order` and not the other six. A
 Handler taking the whole struct would import every service; at 300 entities
 that turned one service's new method from 6 recompiled packages into 305
-(`cmd/gqlc/README.md` has the table).
+(`codegen/cmd/gqlc/README.md` has the table).
 
 fx still runs the lifecycle: start hooks in dependency order -- migrate, then
 listen -- and stop hooks in reverse: drain streams, shut the server down,

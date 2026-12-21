@@ -4,11 +4,19 @@ go 1.27.0
 
 replace github.com/syssam/graphql-go => ../..
 
+replace github.com/syssam/graphql-go/codegen => ../../codegen
+
+replace github.com/syssam/graphql-go/ext/otel => ../../ext/otel
+
+replace github.com/syssam/graphql-go/transport/gqlecho => ../../transport/gqlecho
+
 require (
 	github.com/XSAM/otelsql v0.44.0
 	github.com/labstack/echo/v5 v5.4.7
 	github.com/lib/pq v1.12.3
 	github.com/syssam/graphql-go v0.0.0-20261130181741-1a67ed02da81
+	github.com/syssam/graphql-go/ext/otel v0.0.0-00010101000000-000000000000
+	github.com/syssam/graphql-go/transport/gqlecho v0.0.0-00010101000000-000000000000
 	github.com/syssam/velox v1.0.0-rc.1.0.20261201020733-33a450051581
 	github.com/syssam/velox/contrib/graphql v1.0.0-rc.1.0.20261201020733-33a450051581
 	github.com/vektah/gqlparser/v2 v2.5.64
@@ -35,6 +43,7 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	github.com/syssam/graphql-go/codegen v0.0.0-00010101000000-000000000000 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.47.0 // indirect
 	go.opentelemetry.io/otel/log v1.47.0 // indirect
@@ -54,7 +63,7 @@ require (
 )
 
 tool (
-	github.com/syssam/graphql-go/cmd/gqlc
+	github.com/syssam/graphql-go/codegen/cmd/gqlc
 	github.com/syssam/velox/cmd/velox-gen
 	github.com/syssam/velox/contrib/graphql/cmd/velox-graphql
 )

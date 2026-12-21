@@ -82,7 +82,9 @@ finds it:
 
 `go tool gqlc` rather than a `PATH` binary is deliberate: the version is pinned
 in `go.mod`, so a generate step cannot silently resolve a different one than
-the module records.
+the module records. `go get -tool github.com/syssam/graphql-go/codegen/cmd/gqlc`
+adds it; gqlc is in the codegen module, so keep that at the same release as
+`github.com/syssam/graphql-go`.
 
 ```sh
 go generate ./...
@@ -160,7 +162,7 @@ none, one or several -- or else the field named after the group, which keeps
 its package from importing every other group's dependencies, and
 `wire: { pass: ... }` says otherwise where that is not what a constructor
 takes; see
-[`cmd/gqlc/README.md`](../cmd/gqlc/README.md).
+[`codegen/cmd/gqlc/README.md`](../codegen/cmd/gqlc/README.md).
 
 **Read [`operations.md`](operations.md) before this reaches anything
 untrusted.** Five limits are off by default, and the drain has to be shut down
@@ -224,7 +226,7 @@ readable in one file.
 ## Two richer binding modes, and where they are not
 
 `gqlc -h` lists every `gqlc.yaml` key in a line, and
-[`cmd/gqlc/README.md`](../cmd/gqlc/README.md) describes each. Of the two modes
+[`codegen/cmd/gqlc/README.md`](../codegen/cmd/gqlc/README.md) describes each. Of the two modes
 below, the second is one of those keys, `autoBind`, and the first is a field
 on `codegen.Config` only, for a program that calls `codegen.Generate` itself --
 which is what an ORM or an in-house generator does, and the reason it exists.

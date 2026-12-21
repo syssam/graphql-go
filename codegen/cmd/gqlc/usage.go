@@ -12,7 +12,7 @@ import (
 // usage is what -h prints. Every key gqlc.yaml takes has a line here, nested
 // ones included, so the help is a map of the whole command; the tests fail
 // when a key or a flag is added without one, or a line passes 80 columns.
-// cmd/gqlc/README.md has the detail.
+// codegen/cmd/gqlc/README.md has the detail.
 func usage(fs *flag.FlagSet, w io.Writer) {
 	// Help that cannot be written to stderr has nowhere else to go.
 	_, _ = fmt.Fprint(w, `gqlc generates Go from a GraphQL schema: models, argument structs, a
@@ -32,7 +32,7 @@ Flags:
 	fs.SetOutput(w)
 	fs.PrintDefaults()
 	_, _ = fmt.Fprint(w, `
-gqlc.yaml keys (cmd/gqlc/README.md describes each):
+gqlc.yaml keys (codegen/cmd/gqlc/README.md describes each):
   schema                    SDL files or globs to read
   output                    directory to write into
   package                   import path of output
@@ -94,9 +94,9 @@ func version() string {
 	return formatVersion(bi)
 }
 
-// formatVersion reads the graphql-go version out of build information. cmd/gqlc
-// is in graphql-go's root module, so that module is always the main one:
-// under go tool its version is the one go.mod requires, followed by what a
+// formatVersion reads the codegen module's version out of build information.
+// It holds the main package, so it is always the main module: under go tool
+// its version is the one go.mod requires, followed by what a
 // replace directive points it at instead, since the required version is then
 // not what was built. A build from a checkout already carries its commit,
 // and "+dirty", in a pseudo-version; only a build that has none, such as go

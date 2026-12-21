@@ -15,7 +15,7 @@ layouts, and time its builds and its start-up.
 group the field named after it. It is kept as the thing to compare against.
 
 ```sh
-go build -o /tmp/gqlc ../../cmd/gqlc
+go -C ../../codegen build -o /tmp/gqlc ./cmd/gqlc
 repo=$(cd ../.. && pwd)
 for layout in fx deps field; do
   python3 gen.py $layout 300 /tmp/wiring-$layout "$repo" /tmp/gqlc

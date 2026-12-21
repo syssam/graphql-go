@@ -9,6 +9,8 @@ paths:
 # Extensions: otel, apq, trusted, throttle, fed, relay
 
 `ext/otel` instruments an executor with OpenTelemetry: `graphql.NewExecutor(s, otel.New()...)`.
+It is a module of its own, so the OpenTelemetry API and SDK are not in the root's graph
+(`docs/module-layout.md`); run its tests with `go -C ext/otel test -race ./...`.
 One span per request, started before parsing so a parse failure still produces one and
 renamed once the operation is known. **Metrics are recorded at the operation layer and at
 the request layer only when the operation chain never ran** — recording at both double-counts

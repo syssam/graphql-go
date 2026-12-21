@@ -8,6 +8,13 @@ paths:
 
 # Transports, drain and connection limits
 
+**`gqlecho`, `gqlfiber` and `transport/equivalence` are modules of their own** (see
+`docs/module-layout.md`), so Echo and Fiber stay out of the root's graph. The two transports
+import `internal/httpreq`, `internal/gqlwsproto` and `internal/jitter` across the module
+boundary, which Go allows by import path: a change to one of those packages is checked by the
+gate in every module, not by `go test ./...` from the root. The cross-transport tests live in
+`transport/equivalence/`, a test-only module, because they import both.
+
 **Transports.** `transport/gqlhttp` is the GraphQL-over-HTTP handler; `transport/gqlsse`
 streams over Server-Sent Events (distinct connections mode); `transport/gqlws` speaks
 `graphql-transport-ws` over `coder/websocket`; `transport/gqlecho` and `transport/gqlfiber`
@@ -17,7 +24,7 @@ CSRF, body-limit and decoding rules over a `Source` accessor, and owns `Negotiat
 q-values, and with them the response `Content-Type` and whether a request error is 200 or
 400), so `gqlhttp`, `gqlsse`, `gqlecho` and `gqlfiber` share one rule set and a request one
 rejects as forgeable or oversized is rejected by all of them;
-`transport/equivalence_test.go` proves this by driving real requests through all six
+`transport/equivalence/equivalence_test.go` proves this by driving real requests through all six
 HTTP-carrying handlers — both SSE handlers included, since `gqlfiber`'s is hand-written —
 rather than by inspecting the code. The one documented exception: "mutations are not allowed
 over GET" has two wordings, both in `httpreq` (`ErrMutationOverGET`, `NotQueryOverGET`): the SSE
@@ -167,7 +174,7 @@ handler warns at construction rather than reinterpreting the option's meaning. I
 layer (`gofiber/contrib/v3/websocket`, over `fasthttp/websocket`) has no origin-check hook of
 its own, so `transport/gqlfiber/ws.go` hand-rolls one mirroring `coder/websocket`'s semantics
 branch for branch — keep it a mirror; divergence there is a security divergence.
-`transport/origin_test.go` asks every row of one table of both drivers; before it only the copy
+`transport/equivalence/origin_test.go` asks every row of one table of both drivers; before it only the copy
 had a test, and `gqlws` with the check off by default passed its own suite, `gqlmux`'s and
 `gqlecho`'s.
 
@@ -212,7 +219,7 @@ neither read is cancellable, and `gqlfiber` never had it. `Serve` releases `watc
 so a panicking `OnConnect` does not leave it parked. Two drain divergences are deliberate and
 known: `gqlws` checks the drain before anything else, so a non-upgrade GET while draining gets
 503 where `gqlfiber` answers 426, then 403 (origin), then 503; and drain refusals are not in
-`transport/equivalence_test.go`. Two guards in `gqlwsproto` have no deterministic
+`transport/equivalence/equivalence_test.go`. Two guards in `gqlwsproto` have no deterministic
 test and say so beside them (`closed(cfg.Closing)` in `subscribe`, and `Serve` waiting for
 `watch`); a reviewer's 50-run break of each failed 0 and 3 times. `gqlhttp` needs nothing. `Serve` also waits for the ping goroutine
 (`c.pinged`, after `cancelAll`), which it did not: it returned with a ping inside
@@ -288,7 +295,7 @@ closed after it (`SetConnectionClose`) and its tail is bounded by one last deadl
 **`gqlsse` sets a write deadline before every event** (`WithWriteTimeout`, 10 s, through
 `http.ResponseController`), **a query's or mutation's single result included**: `single` wrote
 with none, on both SSE handlers, so a client that asked for 32 MB and read nothing held the
-handler and the buffer (`transport/sse_stall_test.go`, four handlers). Payloads go out in
+handler and the buffer (`transport/equivalence/sse_stall_test.go`, four handlers). Payloads go out in
 32 KiB pieces with the deadline set again before each (`httpreq.TimedWriter`, shared with
 `gqlfiber`; one deadline per event and one more per further piece, not one per write), because one deadline over
 a whole result bounds its size by the client's bandwidth; the slow-reader test fails with the

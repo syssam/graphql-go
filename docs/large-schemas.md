@@ -149,7 +149,7 @@ Two things follow.
   300 packages, which is the extra 12 s of cold-build CPU, 65 MB of peak
   memory and 2.5 MB of binary.
 
-`cmd/gqlc/README.md` has the configuration, and `benchmarks/wiring/` the
+`codegen/cmd/gqlc/README.md` has the configuration, and `benchmarks/wiring/` the
 scripts that generate the three services and time them.
 
 ## Not measured

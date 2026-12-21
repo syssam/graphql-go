@@ -172,7 +172,7 @@ if [ -n "$changed" ]; then
   echo "$changed"; git diff --stat; exit 1
 fi
 # Not a CI step: say how much of the suite this platform left out.
-echo "skipped here: $(go test -count=1 -v ./codegen 2>/dev/null | grep -c "^--- SKIP" || true) codegen tests"
+echo "skipped here: $(go -C codegen test -count=1 -v . 2>/dev/null | grep -c "^--- SKIP" || true) codegen tests"
 '
 
 job_test() {
@@ -306,21 +306,25 @@ exit $status
 
 job_fuzz() {
   in_go "$1" '
-pkgs=$(go list -f "{{.ImportPath}} {{.Dir}}" ./...)
+mods=$(find . -name go.mod -not -path "./ref/*" -not -path "./compare/go.mod" | sed "s|/go.mod$||")
+[ -n "$mods" ]
 ran=0
-while read -r pkg dir <&3; do
-  listed=$(go test -list "Fuzz.*" "$pkg")
-  targets=$(printf "%s\n" "$listed" | grep "^Fuzz" || true)
-  if [ -z "$targets" ] && grep -qs "^func Fuzz" "$dir"/*_test.go; then
-    echo "$pkg declares a fuzz target and go test -list found none"
-    exit 1
-  fi
-  for target in $targets; do
-    echo "== $pkg $target"
-    go test -run "^$" -fuzz "^${target}$" -fuzztime "$FUZZTIME" "$pkg"
-    ran=$((ran + 1))
-  done
-done 3<<<"$pkgs"
+for mod in $mods; do
+  pkgs=$(go -C "$mod" list -f "{{.ImportPath}} {{.Dir}}" ./...)
+  while read -r pkg dir <&3; do
+    listed=$(go -C "$mod" test -list "Fuzz.*" "$pkg")
+    targets=$(printf "%s\n" "$listed" | grep "^Fuzz" || true)
+    if [ -z "$targets" ] && grep -qs "^func Fuzz" "$dir"/*_test.go; then
+      echo "$pkg declares a fuzz target and go test -list found none"
+      exit 1
+    fi
+    for target in $targets; do
+      echo "== $pkg $target"
+      go -C "$mod" test -run "^$" -fuzz "^${target}$" -fuzztime "$FUZZTIME" "$pkg"
+      ran=$((ran + 1))
+    done
+  done 3<<<"$pkgs"
+done
 if [ "$ran" = 0 ]; then
   echo "no fuzz target was found in any package"
   exit 1
@@ -371,7 +375,7 @@ for job in "${jobs[@]}"; do
   took=$(( $(date +%s) - start ))
   echo "$result  ${took}s${detail:+  $detail}"
   case "$job" in
-    test | host) grep -E '^(root|benchmarks|compare|examples/|lint|skipped here)' "$logs/$job.log" | sed 's/^/            /' || true ;;
+    test | host) grep -E '^([a-z][a-z/]* +(ok|skipped|VET FAILED|TEST FAILED)|skipped here)' "$logs/$job.log" | sed 's/^/            /' || true ;;
     fuzz) echo "            $(grep -c '^== ' "$logs/$job.log" || true) targets, ${FUZZTIME:-30s} each" ;;
   esac
   if [ "$result" = FAIL ]; then

@@ -121,7 +121,7 @@ func TestScalarsRoundTripAsVariables(t *testing.T) {
 `TestScalarRefusesABadValue` checks that `1.5`, `"Red Shoes"` and `"tomorrow"` are errors.
 
 ```sh
-go test -race -run 'Scalar|Marshal|Unmarshal' ./examples/howto/
+go -C examples test -race -run 'Scalar|Marshal|Unmarshal' ./howto/
 ```
 
 ## What goes wrong

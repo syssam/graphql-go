@@ -123,7 +123,7 @@ func TestNotesOverHTTP(t *testing.T) {
 ## Check it worked
 
 ```sh
-go test -race -run Notes -v ./examples/howto/
+go -C examples test -race -run Notes -v ./howto/
 ```
 
 ## What goes wrong

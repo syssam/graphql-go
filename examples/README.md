@@ -12,6 +12,11 @@
 | [`howto`](howto) | The code behind the task pages in [`docs/tasks`](../docs/tasks) -- a loader, authorization, custom scalars, testing a server -- one file and its test per page. A page's Go blocks are checked against these files by `pages_test.go`. |
 | [`backoffice`](backoffice) | A real service, the staff side of a shop: velox writes the ORM and the SDL for seven entities in three domains, gqlc binds them and generates the wiring, uber/fx assembles the services and the lifecycle behind Echo. [`GUIDE.md`](backoffice/GUIDE.md) is the developer guide. Its own module. |
 
+This directory is a module, `github.com/syssam/graphql-go/examples`, with a
+`go.mod` like an application's: it requires the root module and the codegen,
+`ext/otel`, `gqlecho` and `gqlfiber` modules its examples use, and has `gqlc`
+as a tool. Run the commands below from here.
+
 `storefront` is the one to read for anything about authorization, limits or
 shutdown; `blog` is the one to read for layering and codegen. They do not
 overlap on purpose.
@@ -61,7 +66,7 @@ which is what lets `examples/echo` use the schema and not its internals.
 copy `gqlc` writes for the `//go:embed`; editing it is undone by the next
 `go generate`.
 
-    cd examples/blog && go generate
+    cd blog && go generate
 
 ## Authorization in `storefront`
 
@@ -81,7 +86,7 @@ before one is deployed: every position declares who may reach it, and
 Four principals read the same graph and see different parts of it. Run the
 server and try them:
 
-    go run ./examples/storefront/cmd/server
+    go run ./storefront/cmd/server
 
     # The header stands in for a verified token. Anything unrecognised is
     # anonymous, because a credential the server cannot read is not one.
@@ -152,7 +157,7 @@ half of the contract for a real cross-subgraph query, without either tool
 installed. It does not prove composition: that is `rover supergraph compose`'s
 job, and `cmd/subgraphs/supergraph.yaml` is there to run it.
 
-    go run ./examples/federation/cmd/subgraphs
+    go run ./federation/cmd/subgraphs
 
     # what the router reads first
     curl -s localhost:8080/products/graphql -H content-type:application/json -d '{"query":"{ _service { sdl } }"}'
@@ -191,7 +196,7 @@ package. Both are worth reading: blog shows that `Query.node` needs no engine
 support at all, since an unbound interface resolves from the dynamic Go type.
 `relaynode` shows what you get for not writing it yourself.
 
-    go run ./examples/relaynode/cmd/server
+    go run ./relaynode/cmd/server
 
     GQL='curl -s localhost:8080/graphql -H content-type:application/json'
 
@@ -244,17 +249,17 @@ It is a separate module because velox, fx and SQLite are dependencies of the
 example, not of the library. `scripts/gate.sh` finds it like every other
 `go.mod`.
 
-    cd examples/backoffice
+    cd backoffice
     go generate            # after editing schema/ or sdl/
     go run ./cmd/server
 
 ## Running
 
-    go run ./examples/quickstart            # :8080 /graphql (HTTP, SSE and WebSocket)
-    go run ./examples/blog/cmd/server       # :8080 + /graphql/ws
-    go run ./examples/storefront/cmd/server # :8080, all three, with limits and a drain
-    go run ./examples/echo                  # same schema, Echo v5
-    go run ./examples/fiber                 # same schema, Fiber v3
-    go run ./examples/federation/cmd/subgraphs # two subgraphs on two paths
-    go run ./examples/relaynode/cmd/server   # global ids and connections
-    (cd examples/backoffice && go run ./cmd/server) # velox + fx + Echo, own module
+    go run ./quickstart            # :8080 /graphql (HTTP, SSE and WebSocket)
+    go run ./blog/cmd/server       # :8080 + /graphql/ws
+    go run ./storefront/cmd/server # :8080, all three, with limits and a drain
+    go run ./echo                  # same schema, Echo v5
+    go run ./fiber                 # same schema, Fiber v3
+    go run ./federation/cmd/subgraphs # two subgraphs on two paths
+    go run ./relaynode/cmd/server   # global ids and connections
+    (cd backoffice && go run ./cmd/server)  # velox + fx + Echo, own module

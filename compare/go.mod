@@ -6,10 +6,17 @@ replace github.com/syssam/graphql-go => ../
 
 replace github.com/syssam/graphql-go/benchmarks => ../benchmarks
 
+replace github.com/syssam/graphql-go/codegen => ../codegen
+
+replace github.com/syssam/graphql-go/transport/gqlecho => ../transport/gqlecho
+
+replace github.com/syssam/graphql-go/transport/gqlfiber => ../transport/gqlfiber
+
 require (
 	github.com/99designs/gqlgen v0.17.98
 	github.com/syssam/graphql-go v0.0.0-00010101000000-000000000000
 	github.com/syssam/graphql-go/benchmarks v0.0.0-00010101000000-000000000000
+	github.com/syssam/graphql-go/codegen v0.0.0-00010101000000-000000000000
 	github.com/vektah/gqlparser/v2 v2.5.64
 )
 

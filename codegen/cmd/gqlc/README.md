@@ -17,12 +17,15 @@ models:
 ```
 
 ```sh
-go tool gqlc -config gqlc.yaml        # or go run github.com/syssam/graphql-go/cmd/gqlc
+go tool gqlc -config gqlc.yaml        # or go run github.com/syssam/graphql-go/codegen/cmd/gqlc
 ```
 
-`go tool gqlc` needs `tool github.com/syssam/graphql-go/cmd/gqlc` in your
-`go.mod` (`go get -tool github.com/syssam/graphql-go/cmd/gqlc`), which pins
-gqlc to the graphql-go version the project builds against.
+`go tool gqlc` needs `tool github.com/syssam/graphql-go/codegen/cmd/gqlc` in your
+`go.mod` (`go get -tool github.com/syssam/graphql-go/codegen/cmd/gqlc`). gqlc is
+in the `github.com/syssam/graphql-go/codegen` module, beside the root module
+the generated code imports; keep the two at the same release, which is what
+`go get -u` of both does. It is a module of its own so that `golang.org/x/tools`,
+which `autoBind` needs, is not in the graph of a project that does not generate.
 
 `schema` takes files and globs. `**` as a path element is any number of
 directories, so `schema/**/*.graphql` is every SDL file under `schema/`; it

@@ -42,9 +42,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-          # Five modules, five go.sum files. The default hashes only the root
-          # one, so a dependency change under benchmarks/ or examples/ kept the
-          # old key, restored a cache without it, and never saved a new one.
+          # A go.sum per module. The default hashes only the root one, so a
+          # dependency change under benchmarks/ or examples/ kept the old key,
+          # restored a cache without it, and never saved a new one.
           cache-dependency-path: "**/go.sum"
 
       - name: Check formatting
@@ -66,8 +66,8 @@ jobs:
         run: cd compare && go run gen.go -n 25
 
       # scripts/gate.sh walks every go.mod. go vet and go test reach only the
-      # module they run in, and this repository has five; a root-only run
-      # reports success while testing none of benchmarks, compare or lint.
+      # module they run in; a root-only run reports success while testing
+      # none of codegen, the transports in modules of their own, or the rest.
       # GATE_REQUIRE_ALL turns the skip above into a failure, so dropping the
       # generate step cannot quietly take compare out of the gate again.
       - name: Gate every module
@@ -191,17 +191,17 @@ jobs:
             echo "== $mod"
             (cd "$mod" && go mod tidy -diff)
           done
-      # The action lints the directory it runs in, and this repository has five
+      # The action lints the directory it runs in, and this repository has many
       # modules. Without this it linted the root and reported success, the same
-      # shape as `go test ./...` reaching one module of five: benchmarks/ was
+      # shape as `go test ./...` reaching one module: benchmarks/ was
       # carrying 18 findings under this very config and compare/ 4, neither ever
       # asked. The root .golangci.yml is found by searching upward, so the
       # policy is the same in each.
       - name: Lint every other module
         shell: bash
         run: |
-          # Found, not listed: a list is how examples/backoffice, the fifth module,
-          # would have gone unlinted.
+          # Found, not listed: a list is how examples/backoffice, the fifth
+          # module when there were five, would have gone unlinted.
           for mod in $(find . -name go.mod -not -path "./ref/*" -not -path "./go.mod" | sed "s|/go.mod$||"); do
             echo "== $mod"
             (cd "$mod" && golangci-lint run ./...)
@@ -226,8 +226,7 @@ jobs:
             exit 1
           fi
       # Every module, found the way the lint step above finds them. Run from
-      # the root it reached one of five, the same shape as the lint job once
-      # had.
+      # the root it reached one, the same shape as the lint job once had.
       - name: Run gqlvet on every module
         shell: bash
         run: |
@@ -343,6 +342,11 @@ jobs:
       # files declare a fuzz target must list one. A loop over the output of a
       # command that failed runs no times and exits 0, so each listing is an
       # assignment, which stops the script when the command fails.
+      #
+      # Every module, as the gate walks them: listed from the root, codegen's
+      # FuzzRender would have dropped out of the campaign when codegen became
+      # a module. compare/ is left out because it imports engines it generates
+      # and does not commit, and it declares no fuzz target.
       - name: Fuzz targets
         shell: bash
         env:
@@ -350,23 +354,27 @@ jobs:
           # campaign, long enough to get past the seed corpus's neighbourhood.
           FUZZTIME: ${{ github.event_name == 'schedule' && '10m' || '30s' }}
         run: |
-          pkgs=$(go list -f '{{.ImportPath}} {{.Dir}}' ./...)
+          mods=$(find . -name go.mod -not -path "./ref/*" -not -path "./compare/go.mod" | sed "s|/go.mod$||")
+          [ -n "$mods" ]
           ran=0
-          # On a descriptor of its own: a test binary that reads standard
-          # input would otherwise eat the rest of the list and end the loop.
-          while read -r pkg dir <&3; do
-            listed=$(go test -list 'Fuzz.*' "$pkg")
-            targets=$(printf '%s\n' "$listed" | grep '^Fuzz' || true)
-            if [ -z "$targets" ] && grep -qs '^func Fuzz' "$dir"/*_test.go; then
-              echo "$pkg declares a fuzz target and go test -list found none"
-              exit 1
-            fi
-            for target in $targets; do
-              echo "== $pkg $target"
-              go test -run '^$' -fuzz "^${target}$" -fuzztime "$FUZZTIME" "$pkg"
-              ran=$((ran + 1))
-            done
-          done 3<<<"$pkgs"
+          for mod in $mods; do
+            pkgs=$(go -C "$mod" list -f '{{.ImportPath}} {{.Dir}}' ./...)
+            # On a descriptor of its own: a test binary that reads standard
+            # input would otherwise eat the rest of the list and end the loop.
+            while read -r pkg dir <&3; do
+              listed=$(go -C "$mod" test -list 'Fuzz.*' "$pkg")
+              targets=$(printf '%s\n' "$listed" | grep '^Fuzz' || true)
+              if [ -z "$targets" ] && grep -qs '^func Fuzz' "$dir"/*_test.go; then
+                echo "$pkg declares a fuzz target and go test -list found none"
+                exit 1
+              fi
+              for target in $targets; do
+                echo "== $pkg $target"
+                go -C "$mod" test -run '^$' -fuzz "^${target}$" -fuzztime "$FUZZTIME" "$pkg"
+                ran=$((ran + 1))
+              done
+            done 3<<<"$pkgs"
+          done
           if [ "$ran" = 0 ]; then
             echo "no fuzz target was found in any package"
             exit 1

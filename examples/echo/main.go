@@ -64,7 +64,7 @@ func run() error {
 	// every route is registered for every method with Any: Echo's router
 	// must never intercept a method the handler would have accepted, or
 	// answer one it would have rejected with more than a bare 405. See
-	// transport/equivalence_test.go's "Echo is registered the same way,
+	// transport/equivalence/equivalence_test.go's "Echo is registered the same way,
 	// through e.Any, for the same reason".
 	e.Any("/graphql", gqlecho.New(exec))
 	// gqlecho.SSE and WS take gqlsse and gqlws options, so the drain is wired

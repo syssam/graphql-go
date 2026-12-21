@@ -1,13 +1,13 @@
 ---
 paths:
   - "codegen/**"
-  - "cmd/gqlc/**"
+  - "codegen/cmd/gqlc/**"
   - "examples/*/gqlc.yaml"
 ---
 
-# Codegen (`codegen/`, `cmd/gqlc`)
+# Codegen (`codegen/`, `codegen/cmd/gqlc`)
 
-**Codegen (`codegen/`, `cmd/gqlc`).** SDL-only: it never loads Go packages unless
+**Codegen (`codegen/`, `codegen/cmd/gqlc`).** SDL-only: it never loads Go packages unless
 `AutoBind` asks, and `TestNoPackagesAreLoadedWithoutAutoBind` is what keeps that true --
 only the `len(cfg.AutoBind) > 0` branch enforces it, and a regression there makes no
 output wrong, it just costs what gqlgen costs. It emits models,
@@ -751,7 +751,7 @@ imports; `fed` is renamed only when `Federation` is on, which is the only time t
 it -- renaming it always would have moved a package a non-federated schema already had.
 
 **`fields` in gqlc.yaml is `Manifest`'s field bindings, there so that no consumer keeps a
-wrapper for them** (`cmd/gqlc/fields.go`). The one real consumer ran a 270-line copy of gqlc's
+wrapper for them** (`codegen/cmd/gqlc/fields.go`). The one real consumer ran a 270-line copy of gqlc's
 config parsing to add a manifest from two files of its own: 63 fields a service gates, which
 bound to a struct are read past the gate by every connection, `node(id)` and edge, and a few
 Go names gqlc does not derive. An entry that could be read two ways is refused, since on that
@@ -796,7 +796,7 @@ serial became about 20 s, and 25 s under `-race`. Three stay serial, each saying
 `Chdir`s, one `Setenv`s a fake `go` onto PATH, and `TestBoundedEachUsesAFixedPool` counts every
 goroutine in the process. A new test that reads process-wide state belongs with them. Shared
 fixture maps (`goTag`, `lastUpdated`, ...) are read-only; one a test mutates is a race,
-which `go test -race -count=3 ./codegen` is the check for.
+which `go -C codegen test -race -count=3 .` is the check for.
 
 **No `graphql.Args[A]()` is emitted** (`emitBindings`): `ResolveArgs`/`FieldArgs`/`SubscribeArgs`
 name `A` and `NewSchema` derives the binding (`argsDecoderFor`), which is all the empty call

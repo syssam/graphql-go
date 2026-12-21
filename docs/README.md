@@ -41,7 +41,7 @@ the single best page to read before writing any binding.
 | Document | Answers |
 | --- | --- |
 | [`root-package.md`](root-package.md) | Why the root is one package of ~36 files. |
-| [`module-layout.md`](module-layout.md) | Why this stays one module until publication. |
+| [`module-layout.md`](module-layout.md) | Why codegen, otel, Echo and Fiber are modules of their own, with the measurements. |
 | [`workflow.md`](workflow.md) | The development loop: gates, coverage, break-it testing, benchmarking. |
 
 ## Do one job

@@ -80,7 +80,7 @@ func newEchoHandler() http.Handler {
 }
 
 // All rather than Post so the GraphQL handler, not the router, decides every
-// method -- the convention transport/equivalence_test.go and both examples
+// method -- the convention transport/equivalence/equivalence_test.go and both examples
 // use. The adaptor row is registered the same way so the two Fiber rows
 // differ only in what sits behind the route.
 func newFiberNativeApp() *fiber.App {

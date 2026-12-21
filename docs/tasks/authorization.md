@@ -124,7 +124,7 @@ func TestAnonymousCallerIsRefused(t *testing.T) {
 everyone: Ada gets her two invoices with `note` null, and Grace's is not in the list.
 
 ```sh
-go test -race -run 'Anonymous|User|Staff|SomeoneElse|Enforced|BuildError' ./examples/howto/
+go -C examples test -race -run 'Anonymous|User|Staff|SomeoneElse|Enforced|BuildError' ./howto/
 ```
 
 ## What goes wrong

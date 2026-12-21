@@ -132,7 +132,7 @@ type createNoteArgs struct {
 }
 
 // newSchema binds the note board to the embedded SDL. Everything here is
-// hand-written rather than generated -- see examples/blog and cmd/gqlc for
+// hand-written rather than generated -- see examples/blog and codegen/cmd/gqlc for
 // the codegen path this example deliberately skips, to stay copyable as a
 // single small package.
 func newSchema(st *store) (*graphql.Schema, error) {

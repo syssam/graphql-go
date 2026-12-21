@@ -2,9 +2,12 @@
 # Run the standard gate across every module in the repository.
 #
 # `go vet ./... && go test -race ./...` reaches only the module it is run in,
-# and this repository has five. benchmarks, compare and lint have been covered
-# by whoever remembered to check them, which during one audit meant almost not
-# at all. This walks every go.mod so that stops being a matter of memory.
+# and this repository has eleven: the root, the four published beside it
+# (codegen, ext/otel, transport/gqlecho, transport/gqlfiber), and six that
+# hold examples, benchmarks, tests and tools. benchmarks, compare and lint were
+# once covered by whoever remembered to check them, which during one audit
+# meant almost not at all. This walks every go.mod so that stops being a
+# matter of memory, and picks up a new module without an edit.
 #
 #   scripts/gate.sh          vet and test every module
 #   scripts/gate.sh -short   skip the slow subprocess and load tests
@@ -38,11 +41,11 @@ for m in $modules; do
 
   if [ "$m" = "compare" ] && [ ! -d "compare/schema" ]; then
     skipped="$skipped $name"
-    printf '%-12s skipped (run: cd compare && go run gen.go -n 25)\n' "$name"
+    printf '%-22s skipped (run: cd compare && go run gen.go -n 25)\n' "$name"
     continue
   fi
 
-  printf '%-12s ' "$name"
+  printf '%-22s ' "$name"
   if ! (cd "$m" && go vet ./... >/tmp/gate.$$ 2>&1); then
     echo "VET FAILED"
     cat /tmp/gate.$$

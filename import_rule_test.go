@@ -12,10 +12,10 @@ import (
 
 // The root package is what every consumer links, so what it imports is what
 // every consumer's build inherits: gqlparser/v2 and the standard library, and
-// nothing else. The compiler cannot hold that line. go.mod already requires
-// yaml, a websocket library, Echo, Fiber and OpenTelemetry for the
-// sub-packages that use them, so importing any of them here builds without a
-// go.mod change for a reviewer to notice.
+// nothing else. The compiler cannot hold that line. go.mod already requires a
+// websocket library for gqlws, so importing it here builds without a go.mod
+// change for a reviewer to notice; TestRootModuleRequiresNoSplitDependency
+// holds the module's other line.
 //
 // The module's own packages are followed, because an internal package the
 // root imports is linked with it: a dependency added there is added here.

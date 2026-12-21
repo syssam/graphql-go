@@ -143,7 +143,8 @@ func main() {
 
 // benchGoMod derives the temporary module's go.mod from the benchmarks
 // module, so both resolve to exactly the same dependency versions and the
-// copied go.sum is valid.
+// copied go.sum is valid. Every replace there is relative to benchmarks/, the
+// root's and the codegen module's among them, so each is made absolute.
 func benchGoMod(repoRoot string) (string, error) {
 	b, err := os.ReadFile(filepath.Join(repoRoot, "benchmarks", "go.mod"))
 	if err != nil {
@@ -152,8 +153,6 @@ func benchGoMod(repoRoot string) (string, error) {
 	out := strings.Replace(string(b),
 		"module github.com/syssam/graphql-go/benchmarks",
 		"module buildbench", 1)
-	out = strings.Replace(out,
-		"replace github.com/syssam/graphql-go => ../",
-		"replace github.com/syssam/graphql-go => "+filepath.ToSlash(repoRoot), 1)
+	out = strings.ReplaceAll(out, " => ../", " => "+filepath.ToSlash(repoRoot)+"/")
 	return out, nil
 }

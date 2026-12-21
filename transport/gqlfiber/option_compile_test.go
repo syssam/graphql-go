@@ -113,32 +113,35 @@ func Handlers(exec *graphql.Executor, d *drain.Drain) {
 	}
 }
 
-// writeOptionModule writes a module that requires this repository through a
-// replace directive to the working tree. It carries the repository's own
-// requirements and go.sum, so the build needs no network.
+// writeOptionModule writes a module that requires this one, and the root
+// module it requires, through replace directives to the working tree. It
+// carries this module's own requirements and go.sum, so the build needs no
+// network; its replaces are relative to this directory, so each is made
+// absolute.
 func writeOptionModule(t *testing.T) string {
 	t.Helper()
 	_, thisFile, _, _ := runtime.Caller(0)
-	root := filepath.Dir(filepath.Dir(filepath.Dir(thisFile)))
-	mod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	here := filepath.Dir(thisFile)
+	mod, err := os.ReadFile(filepath.Join(here, "go.mod"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var b strings.Builder
 	for line := range strings.Lines(string(mod)) {
-		switch {
+		switch path, rel, isReplace := strings.Cut(strings.TrimPrefix(line, "replace "), " => "); {
 		case strings.HasPrefix(line, "module "):
 			b.WriteString("module optioncheck\n")
-		case strings.HasPrefix(line, "tool"), strings.HasPrefix(line, "replace"):
+		case strings.HasPrefix(line, "replace ") && isReplace:
+			b.WriteString("replace " + path + " => " + filepath.ToSlash(filepath.Join(here, strings.TrimSpace(rel))) + "\n")
 		default:
 			b.WriteString(line)
 		}
 	}
-	b.WriteString("\nrequire github.com/syssam/graphql-go v0.0.0\n")
-	b.WriteString("\nreplace github.com/syssam/graphql-go => " + filepath.ToSlash(root) + "\n")
+	b.WriteString("\nrequire github.com/syssam/graphql-go/transport/gqlfiber v0.0.0\n")
+	b.WriteString("\nreplace github.com/syssam/graphql-go/transport/gqlfiber => " + filepath.ToSlash(here) + "\n")
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "go.mod"), b.String())
-	sum, err := os.ReadFile(filepath.Join(root, "go.sum"))
+	sum, err := os.ReadFile(filepath.Join(here, "go.sum"))
 	if err != nil {
 		t.Fatal(err)
 	}

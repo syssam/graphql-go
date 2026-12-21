@@ -118,8 +118,9 @@ func publicAPI(t *testing.T, root string) string {
 }
 
 // skipDir keeps the walk to what a consumer can import: no internal packages,
-// no examples, no vendored reference sources, and no sibling modules, which
-// have their own go.mod and are not part of this one.
+// no examples, no vendored reference sources, and of the directories with a
+// go.mod of their own, only the published modules, which a consumer requires
+// beside this one.
 func skipDir(root, path, name string) bool {
 	if path == root {
 		return false
@@ -131,9 +132,9 @@ func skipDir(root, path, name string) bool {
 	if strings.HasPrefix(name, ".") {
 		return true
 	}
-	// A directory with its own go.mod is a separate module.
 	if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
-		return true
+		rel, err := filepath.Rel(root, path)
+		return err != nil || !slices.Contains(publishedModules, filepath.ToSlash(rel))
 	}
 	return false
 }

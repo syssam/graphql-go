@@ -26,9 +26,14 @@ systems; the third, and the CodeQL workflow, run only in CI. It reads its versio
 two cannot disagree; a step added to `.github/workflows/ci.yml` belongs in the
 script as well.
 
-`go test ./...` reaches one module and
-this repository has five — `benchmarks/`, `compare/`, `lint/` and
-`examples/backoffice/` are outside the root module, so a root-only run reports success while testing none of them.
+`go test ./...` reaches one module and this repository has eleven. `codegen/`,
+`ext/otel/`, `transport/gqlecho/` and `transport/gqlfiber/` are published beside
+the root, so that `x/tools`, OpenTelemetry, Echo and Fiber stay out of the graph
+of a project that does not use them; `examples/`, `examples/backoffice/`,
+`transport/equivalence/`, `benchmarks/`, `compare/` and `lint/` are not
+published. A root-only run reports success while testing none of them. Each
+resolves the others through a relative `replace`, so a change to a root package,
+`internal/` ones included, is checked against every module that imports it.
 
 `-race` is not optional. The DataLoader N+1 race was caught 4 times in 40 runs
 with it and 0 times in 40 without: the detector perturbs scheduling enough to

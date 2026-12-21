@@ -10,7 +10,7 @@ session, so it holds only what applies everywhere. Subsystem detail lives in
 | `plan.md` | `plan*.go`, `limits.go`, `interceptor.go` | plan cache, parse flight, depth/cost guard, cost |
 | `executor.md` | `exec*.go`, `wave.go`, `subscription.go`, `internal/jsonw`, `internal/jsonr`, `loader/` | response/error limits, timeout, pure/resolver scheduling, `Park`, struct sizes |
 | `authz.md` | `authz*.go`, `examples/storefront` | `AuthShape`, requirement directives, instance sites, batching |
-| `codegen.md` | `codegen/`, `cmd/gqlc/` | AutoBind, discovery order, enums, the real-schema record |
+| `codegen.md` | `codegen/`, `codegen/cmd/gqlc/` | AutoBind, discovery order, enums, the real-schema record |
 | `transports.md` | `transport/`, `internal/httpreq`, `internal/gqlwsproto` | shared rules, drain, age/idle, gqlfiber specifics |
 | `ext.md` | `ext/`, `fed/`, `relay/`, `stats.go` | otel, runtime metrics, apq, trusted, throttle |
 | `verification.md` | `scripts/`, `.github/`, benchmarks, lint config | the full evidence behind "Verification" below |
@@ -22,14 +22,21 @@ If you need a subsystem's rules before touching a file in it, read the rule file
 ```sh
 go vet ./... && go test -race -count=1 ./...   # root module; the per-change gate
 go test -race -run TestExecNestedLists .       # one test
-go test -short ./codegen                       # skip the ~20s subprocess compile tests
-sh scripts/gate.sh [-short]                    # vet + test EVERY module (there are five)
+go -C codegen test -short ./...               # skip the ~20s subprocess compile tests
+sh scripts/gate.sh [-short]                    # vet + test EVERY module (there are eleven)
 GATE_REQUIRE_ALL=1 sh scripts/gate.sh          # and fail on a skipped module, as CI does
 scripts/ci-local.sh [job...]                   # every CI job on Linux in Docker; run before a push
 ```
 
-`go test ./...` reaches one module of five: `benchmarks/`, `compare/`, `lint/` and `examples/backoffice/` are separate
-modules. **Run `scripts/gate.sh` before calling a change clean.** `compare/` is generated and
+`go test ./...` reaches one module of eleven. Four are published beside the root so their
+dependencies stay out of every consumer's graph: `codegen/` (with `codegen/cmd/gqlc`, the only
+holder of `x/tools`), `ext/otel/`, `transport/gqlecho/` and `transport/gqlfiber/`. Six are not
+published: `examples/` (one module, with the `gqlc` tool directive), `examples/backoffice/`,
+`transport/equivalence/` (the cross-transport tests), `benchmarks/`, `compare/` and `lint/`.
+Each resolves the others through relative `replace` directives; `docs/module-layout.md` has the
+why and `module_layout_test.go` holds the list and the root's `go.mod`. A change to an `internal/`
+package can break a published module that imports it, so **run `scripts/gate.sh` before calling
+a change clean.** `compare/` is generated and
 gitignored; the gate skips it unless you run `cd compare && go run gen.go -n 25` first.
 
 Three gates are separate CI jobs and do not run under `go test -race ./...`; `TestPublicAPISurface`
@@ -52,7 +59,7 @@ in each module, as CI does; it sees one function at a time.
 
 Codegen: `cd examples/blog && go generate` after editing its SDL (CI fails on stale output);
 `cd benchmarks && go generate` regenerates the gqlgen side. Generation runs through `go tool`
-directives in `go.mod`, not `tools.go`.
+directives in the `examples/` and `benchmarks/` `go.mod`, not `tools.go`.
 
 Performance comparisons go through `benchstat`, with two test binaries run **interleaved**. Use
 the `/bench-compare` skill: single samples here have been wrong by 20-77%, and a sequential
@@ -90,8 +97,8 @@ before/after once reported a strictly-cheaper change as 50% slower.
   traversal it was written for, and a fix verified only against a consumer schema outside this
   tree. And the two that are about doing the break itself: a break that did not compile, and a
   reverse edit that landed on the wrong occurrence — **check `git diff` after undoing a break,
-  not just that the suite is green**. Measure coverage of `internal/` packages with
-  `-coverpkg=./internal/X/... ./internal/X/... ./transport/...`.
+  not just that the suite is green**. Measure coverage of `internal/` packages across every
+  module that drives them, merged with `go tool covdata` (`verification.md` has the recipe).
 - A generated-code change is verified by compiling the output. For anything touching
   `NewSchema` against the real consumer schema, run `NewSchema` itself, not only `go build`
   (see `codegen.md`).
@@ -119,11 +126,11 @@ first plan compile, and the request path writes JSON straight into a pooled buff
   inline; `Resolve` runs concurrently, one goroutine each, against a non-blocking slot budget; `loader.Loader` batches per
   announced wave.
 - **Subscriptions**: every event runs the whole operation chain.
-- **Codegen** (`codegen/`, `cmd/gqlc`): SDL only. It loads no Go packages unless `AutoBind`
+- **Codegen** (`codegen/`, `codegen/cmd/gqlc`): SDL only. It loads no Go packages unless `AutoBind`
   asks, and then only export data.
 - **Transports**: `gqlhttp`, `gqlsse`, `gqlws`, `gqlecho`, `gqlfiber` all serve every operation
   kind, and `gqlmux` is the first three on one path. `internal/httpreq` holds the shared CSRF, body-limit and negotiation rules, and
-  `transport/equivalence_test.go` proves all six HTTP handlers agree.
+  `transport/equivalence/equivalence_test.go` proves all six HTTP handlers agree.
   `internal/gqlwsproto` is the shared graphql-transport-ws core. `transport/drain` drains
   long-lived connections.
 - **Authorization** is compiled into the plan (`AuthShape`), not wrapped around it. An
@@ -142,9 +149,9 @@ The root package is ~36 files on purpose, because Go scopes encapsulation to the
 
 ## Conventions
 
-- **The root package imports only `gqlparser/v2` and the standard library.** The other
-  dependencies in `go.mod` (yaml, coder/websocket, echo v5, fiber v3, OpenTelemetry) belong to
-  sub-packages. The Fiber websocket module is `gofiber/contrib/v3/websocket`. The path without
+- **The root package imports only `gqlparser/v2` and the standard library.** The root module
+  adds `coder/websocket`, for `gqlws`; yaml and `x/tools` are the codegen module's, Echo, Fiber
+  and OpenTelemetry their own modules'. The Fiber websocket module is `gofiber/contrib/v3/websocket`. The path without
   `/v3/` is the Fiber v2 module and will not build.
 - **No reflection on the request hot path.** Reflection is allowed at `NewSchema`, in
   `Args[T]`/`Input[T]` decode, and in the one documented nested-list traverser.
@@ -174,7 +181,7 @@ The root package is ~36 files on purpose, because Go scopes encapsulation to the
 - `docs/api-stability.md`: the public API contract, including why a gqlparser v3 forces a major
   version here. `docs/operations.md`: deployment limits and sizing, ending with what has not
   been measured. `docs/benchmarks.md`: the comparison with gqlgen and the per-transport costs.
-  `docs/module-layout.md`: why this stays one module until publication.
+  `docs/module-layout.md`: why codegen, otel, Echo and Fiber are modules of their own, measured.
   `docs/production-readiness.md`: what adoption at a large company is blocked on, with evidence.
   `docs/large-schemas.md`: a 300-entity monolith measured end to end, and where its edit loop goes.
 - Examples: `quickstart` (smallest), `blog` (layering, codegen; `echo`/`fiber` serve it),

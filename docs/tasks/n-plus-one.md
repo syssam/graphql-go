@@ -117,7 +117,7 @@ func TestLoaderQueriesOncePerRequest(t *testing.T) {
 asserts five calls to `ByID`. Keep both: the pair fails if the difference is ever lost.
 
 ```sh
-go test -race -run 'Naive|Loader|Lock' ./examples/howto/
+go -C examples test -race -run 'Naive|Loader|Lock' ./howto/
 ```
 
 ## What goes wrong

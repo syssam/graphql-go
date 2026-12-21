@@ -172,7 +172,8 @@ func TestFieldsOutputCompiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, thisFile, _, _ := runtime.Caller(0)
-	root := filepath.Dir(filepath.Dir(filepath.Dir(thisFile)))
+	// codegen/cmd/gqlc/fields_test.go: the root module is three levels up.
+	root := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(thisFile))))
 	mod := "module hello\n\ngo 1.27\n\nrequire github.com/syssam/graphql-go v0.0.0\n\nreplace github.com/syssam/graphql-go => " + filepath.ToSlash(root) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o644); err != nil {
 		t.Fatal(err)

@@ -20,9 +20,11 @@ and a visible diff in the commit that makes it, reported by symbol:
       + graphql: func AccidentallyExported()
 ```
 
-Not covered, and deliberately: `internal/`, `examples/`, `ref/`, and the
-`benchmarks`, `compare` and `lint` modules, which have their own `go.mod` and
-are not part of this one. Unexported struct fields are stripped from the
+The snapshot covers the root module and the four modules published beside it,
+`codegen`, `ext/otel`, `transport/gqlecho` and `transport/gqlfiber`, which are
+released at the same version as the root. Not covered, and deliberately:
+`internal/`, `examples/`, `ref/`, and the modules that are never published
+(`benchmarks`, `compare`, `lint`, `transport/equivalence`). Unexported struct fields are stripped from the
 snapshot, so an internal layout change is not an API change; `TestStructSizes`
 is what guards the sizes that matter.
 

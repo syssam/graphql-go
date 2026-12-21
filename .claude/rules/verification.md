@@ -66,10 +66,18 @@ like if the thing under test were broken:
   no uncovered function: coverage is attributed per package, and httpreq is driven across
   package boundaries by the six transports. A package that owns the CSRF and body-limit
   rules looking untested is the wrong signal in the wrong place. Measure it the way it is
-  used, and expect the same distortion for any `internal/` package with no direct caller:
+  used, and expect the same distortion for any `internal/` package with no direct caller.
+  Since the split, two of the transports and the cross-transport tests are modules of their
+  own, and `-coverpkg` from the root no longer reaches them: the root's run alone put httpreq
+  at 91.7% on 2026-12-21, and merging all four modules' coverage, **94.6%**. Merge them:
 
   ```sh
-  go test -short -coverpkg=./internal/httpreq/... ./internal/httpreq/... ./transport/...
+  d=$(mktemp -d); P=github.com/syssam/graphql-go/internal/httpreq
+  go test -short -cover -coverpkg=$P ./internal/httpreq/... ./transport/... -args -test.gocoverdir=$d
+  for m in transport/gqlecho transport/gqlfiber transport/equivalence; do
+    go -C $m test -short -cover -coverpkg=$P ./... -args -test.gocoverdir=$d
+  done
+  go tool covdata percent -i=$d -pkg=$P
   ```
 
   `internal/gqlwsproto` is the same story with its own tests present: 77.0% alone, **91.2%**
@@ -77,9 +85,8 @@ like if the thing under test were broken:
   being fully exercised by them. A protocol state machine that looks two-thirds tested is
   the wrong signal to act on.
 
-  ```sh
-  go test -short -coverpkg=./internal/gqlwsproto/...     ./internal/gqlwsproto/... ./transport/gqlws/... ./transport/gqlfiber/... ./transport/gqlecho/...
-  ```
+  The same recipe with `P=github.com/syssam/graphql-go/internal/gqlwsproto` measured 90.7%
+  from the root and **91.9%** merged on 2026-12-21.
 
   `-short` distorts in the other direction: it puts `codegen` at 62.9% when the full run,
   which compiles the generated output, measures 92.6%.
@@ -250,9 +257,11 @@ there is no version to move to, this code does not call it, and it will keep app
 upstream ships one.
 
 **Fuzz targets are discovered, not listed.** `go test -list 'Fuzz.*'` over `go list ./...`
-finds seven: `FuzzRequirementDirectiveLiteral`, `FuzzExecute`, `FuzzFieldsCanMerge` and
-`FuzzOperationMetrics` in the root, `FuzzObject` in `internal/jsonr`, `FuzzString` and
-`FuzzKey` in `internal/jsonw`. A hand-maintained list is how `internal/jsonw` went unfuzzed.
+in every module but `compare/` finds nine: `FuzzRequirementDirectiveLiteral`, `FuzzExecute`,
+`FuzzFieldsCanMerge`, `FuzzFieldsCanMergeWide` and `FuzzOperationMetrics` in the root,
+`FuzzObject` in `internal/jsonr`, `FuzzString` and `FuzzKey` in `internal/jsonw`, and
+`FuzzRender` in the codegen module. A hand-maintained list is how `internal/jsonw` went
+unfuzzed, and a root-only listing would have dropped `FuzzRender` when codegen became a module.
 The five that existed on 2026-09-24 ran 45s each on Linux: all pass, ~10.2M executions total,
 no crashers.
 
@@ -260,8 +269,9 @@ no crashers.
 CI job had no `working-directory` and `golangci-lint` lints the directory it is run in, so
 for a long time it covered the root and reported success over a quarter of the repository --
 `benchmarks/` was carrying 18 findings under this very config and `compare/` 4. The job now
-finds every other `go.mod` the way `scripts/gate.sh` does, so a fifth module needed no edit.
-Run it the same way locally; `./...` from the root still reaches one module of five.
+finds every other `go.mod` the way `scripts/gate.sh` does, so a fifth module needed no edit,
+nor did the six the split added. Run it the same way locally; `./...` from the root reaches
+one module of eleven.
 `golangci-lint` refuses to run twice at once ("parallel golangci-lint is running"), so loop
 rather than launching them together.
 
