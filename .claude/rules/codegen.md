@@ -315,6 +315,12 @@ evidence for generated code:
   object's pointer itself (`autobind_shapes_test.go`).
 - `reconcile` converts only when every value survives (`lossless`): `uint64` into `int`
   compiled and served negative numbers.
+- A struct field `[]T` answers a list of object `T` (`valueElements`, 2026-12), emitted as
+  `[]T` with `Value` set: the engine takes the slice and hands out element addresses, so gqlc
+  writes no conversion. It is tried **after** the method, so it takes only what fell to a
+  Resolver: a json tag can name the field where a method has the field's name. Not a scalar list
+  (`[]string` is not `[]*string`), and not a method's `[]T` result, which still needs a Resolver
+  (`valuelist_test.go`, whose second test is what a hand-written resolver sees).
 - `modelQualifier` retries until the name is free of mapped, extra-enum and other model
   packages: group `time` yielding to `time.Time` took `timemodel`, another group's package
   (`qualifier_test.go`).

@@ -38,7 +38,7 @@ import (
 // argument), or "". Where there is one it is the only name looked up, and
 // exactly: the author has said which field answers, so neither a json tag nor
 // a case-insensitive match may pick another.
-func discoverFields(def *ast.Definition, named *types.Named, want func(*ast.Type, string, bool) string, qual types.Qualifier, goName func(field string) string) map[string]FieldBinding {
+func discoverFields(def *ast.Definition, named *types.Named, want func(*ast.Type, string, bool) string, valueElements func(*ast.Type, string) string, qual types.Qualifier, goName func(field string) string) map[string]FieldBinding {
 	fields := structFields(named)
 	methods := methodSet(named)
 
@@ -70,6 +70,17 @@ func discoverFields(def *ast.Definition, named *types.Named, want func(*ast.Type
 					Error:   m.errors,
 					Convert: conv,
 				}
+				continue
+			}
+		}
+		// A list of objects the struct holds by value, []Line where the
+		// position is []*Line, as gqlgen binds it. The engine takes the slice
+		// as it is, so nothing is converted and a nil slice stays nil. Last,
+		// so that it answers only what a Resolver did: a json tag can name
+		// this field where a method has the field's name.
+		if len(fd.Arguments) == 0 {
+			if f, ok := matchFieldNamed(fields, fd.Name, given); ok && types.TypeString(f.typ, qual) == valueElements(fd.Type, expected) {
+				out[fd.Name] = FieldBinding{Kind: FieldStruct, GoName: f.name, Value: true}
 				continue
 			}
 		}

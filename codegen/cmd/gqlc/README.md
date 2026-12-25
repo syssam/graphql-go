@@ -242,7 +242,8 @@ answer it. It is for a field a service gates -- a salary, a bank account number:
 struct, it is read past the gate by every connection, `node(id)` and edge that reaches the
 type. `name` is the Go struct field to read where it is not the one gqlc derives; with
 `method: true` it is a method, given the field's arguments if it has any, and with
-`value: true` a struct field holding `T` where the nullable position would have `*T`. An entry
+`value: true` a struct field holding `T` where the nullable position would have `*T`, or a list of
+objects as `[]T` where it would be `[]*T`. An entry
 outranks what `autoBind` found for that field and leaves the rest of the type as it was.
 
 `fieldDirective` says the same as `resolver: true` from inside the SDL

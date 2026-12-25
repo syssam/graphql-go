@@ -189,7 +189,7 @@ func autoBind(ctx context.Context, dir string, patterns []string, schema *ast.Sc
 		if named == nil {
 			continue
 		}
-		man.Types[i].Fields = discoverFields(schema.Types[name], named, b.goType, b.goQualifier,
+		man.Types[i].Fields = discoverFields(schema.Types[name], named, b.goType, b.valueElements, b.goQualifier,
 			func(field string) string { return b.directiveGoName(name, field) })
 	}
 	// ExtraEnums counts on its own: discarded with an empty Types, a second

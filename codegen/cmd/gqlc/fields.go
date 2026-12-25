@@ -31,7 +31,8 @@ type fieldEntry struct {
 	// method makes name a method of the model instead.
 	Method bool `yaml:"method"`
 	// value says the struct field holds a value where the SDL position is
-	// nullable, so the binding returns T and not *T.
+	// nullable, so the binding returns T and not *T, or a list of objects as
+	// []T and not []*T.
 	Value bool `yaml:"value"`
 }
 

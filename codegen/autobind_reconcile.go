@@ -3,6 +3,8 @@ package codegen
 import (
 	"go/types"
 	"strings"
+
+	"github.com/vektah/gqlparser/v2/ast"
 )
 
 // reconcile decides whether a Go type can answer a field needing the Go type
@@ -23,6 +25,25 @@ func reconcileValue(actual types.Type, expected string, qual types.Qualifier) (c
 		return false, false
 	}
 	return reconcile(actual, expected[1:], qual)
+}
+
+// valueElements is goRet, the Go type of an SDL field of type t, with its
+// elements held by value: "[]*ent.Line" gives "[]ent.Line". It is "" for
+// anything but a list of an object type, whose pointer goType writes: an
+// element of a scalar list is a pointer only where it may be null, and there
+// string and *string are different answers.
+func (b *builder) valueElements(t *ast.Type, goRet string) string {
+	if t.Elem == nil {
+		return ""
+	}
+	if def := b.schema.Types[t.Name()]; def == nil || def.Kind != ast.Object {
+		return ""
+	}
+	elem := strings.TrimLeft(goRet, "[]")
+	if !strings.HasPrefix(elem, "*") {
+		return ""
+	}
+	return goRet[:len(goRet)-len(elem)] + elem[1:]
 }
 
 func reconcile(actual types.Type, expected string, qual types.Qualifier) (convert, usable bool) {

@@ -17,8 +17,13 @@ func (b *builder) manifestFieldCall(typeName string, fd *ast.FieldDefinition, fb
 	recv := "*" + b.modelRef(typeName, typeName)
 	// A value bound at a nullable position is emitted returning the value
 	// type; the engine writes a present value for a field that may be null.
-	if fb.Value && strings.HasPrefix(goRet, "*") {
-		goRet = goRet[1:]
+	// So is a list of objects held by value: the engine takes []T for []*T.
+	if fb.Value {
+		if elems := b.valueElements(fd.Type, goRet); elems != "" {
+			goRet = elems
+		} else {
+			goRet = strings.TrimPrefix(goRet, "*")
+		}
 	}
 	name := fb.GoName
 	if name == "" {

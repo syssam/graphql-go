@@ -116,6 +116,10 @@ type FieldBinding struct {
 	// that is NOT NULL under a nullable SDL field went to the Resolver. On one
 	// real schema that was 2 179 fields, 29% of everything AutoBind left behind
 	// on types it had otherwise bound.
+	//
+	// On a list of an object type it is the elements that are held by value:
+	// the field is emitted returning []T, which the engine takes as it is,
+	// where the position is []*T.
 	Value bool
 }
 

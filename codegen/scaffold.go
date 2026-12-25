@@ -223,7 +223,7 @@ func (b *builder) reportStale(groups []string, target string, have, want map[str
 	if len(groups) > 1 {
 		which = "none of the " + strings.Join(groups, ", ") + " Resolvers has"
 	}
-	b.notef("scaffold %s: %s has methods %s: %s. If the SDL dropped their fields, delete them.",
+	b.notef("scaffold %s: %s has methods %s: %s. If the SDL dropped their fields, or a Go field or method answers them now, delete them.",
 		strings.Join(groups, ", "), target, which, strings.Join(stale, ", "))
 }
 
@@ -308,7 +308,7 @@ func (b *builder) checkOrphans() error {
 	if len(lines) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%w; %d method(s), each a field dropped from the SDL or an exported method of the author's own:\n%s", ErrOrphans, len(lines), strings.Join(lines, "\n"))
+	return fmt.Errorf("%w; %d method(s), each a field dropped from the SDL, one a Go field or method answers now, or an exported method of the author's own:\n%s", ErrOrphans, len(lines), strings.Join(lines, "\n"))
 }
 
 // checkStubs is CheckOptions.Stubs: every method of a Scaffold target still
