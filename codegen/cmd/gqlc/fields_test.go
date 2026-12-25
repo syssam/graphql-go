@@ -56,6 +56,7 @@ func TestFieldsBecomeTheManifest(t *testing.T) {
 		"Invoice": {
 			"total": {Name: "Total", Method: true},
 			"note":  {Name: "Note", Value: true},
+			"lines": {Name: "Items", Method: true, Value: true},
 		},
 		"Employee":    {"salary": {Resolver: true}, "hourlyRate": {Resolver: true}},
 		"AiMcpServer": {"url": {Name: "URL"}},
@@ -75,6 +76,7 @@ func TestFieldsBecomeTheManifest(t *testing.T) {
 		{Name: "Invoice", Fields: map[string]codegen.FieldBinding{
 			"total": {Kind: codegen.FieldMethod, GoName: "Total"},
 			"note":  {Kind: codegen.FieldStruct, GoName: "Note", Value: true},
+			"lines": {Kind: codegen.FieldMethod, GoName: "Items", Value: true},
 		}},
 	}}
 	if !reflect.DeepEqual(got, want) {
@@ -106,8 +108,12 @@ type Server struct {
 }
 
 func (s *Server) Label() string { return s.Name }
+
+func (s *Server) Summary() string { return s.Name }
+
+func (s *Server) Siblings() []Server { return nil }
 `,
-		"schema.graphql": "type AiMcpServer { name: String! url: String! label: String! note: String }\ntype Query { servers: [AiMcpServer!]! }\n",
+		"schema.graphql": "type AiMcpServer { name: String! url: String! label: String! note: String about: String peers: [AiMcpServer!]! }\ntype Query { servers: [AiMcpServer!]! }\n",
 		"gqlc.yaml":      "schema: [schema.graphql]\noutput: graph\npackage: hello/graph\nmodels:\n  AiMcpServer: hello/ext.Server\n" + fields,
 	} {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
@@ -126,6 +132,8 @@ const serverFields = `fields:
     url: { name: Link }
     label: { name: Label, method: true }
     note: { name: Notes, value: true }
+    about: { name: Summary, method: true, value: true }
+    peers: { name: Siblings, method: true, value: true }
 `
 
 func TestFieldsNameMethodAndValueBindTheGoSide(t *testing.T) {
@@ -135,9 +143,11 @@ func TestFieldsNameMethodAndValueBindTheGoSide(t *testing.T) {
 	}
 	src := generated(t, dir, "graph/generated.go")
 	for what, want := range map[string]string{
-		"name":   `graphql.Field("url", func(v *ext.Server) string { return v.Link })`,
-		"method": `graphql.Field("label", func(v *ext.Server) string { return v.Label() })`,
-		"value":  `graphql.Field("note", func(v *ext.Server) string { return v.Notes })`,
+		"name":                   `graphql.Field("url", func(v *ext.Server) string { return v.Link })`,
+		"method":                 `graphql.Field("label", func(v *ext.Server) string { return v.Label() })`,
+		"value":                  `graphql.Field("note", func(v *ext.Server) string { return v.Notes })`,
+		"method and value":       `graphql.Field("about", func(v *ext.Server) string { return v.Summary() })`,
+		"method and value, list": `graphql.Field("peers", func(v *ext.Server) []ext.Server { return v.Siblings() })`,
 	} {
 		if !strings.Contains(src, want) {
 			t.Errorf("%s: generated.go lacks %s:\n%s", what, want, src)
@@ -206,7 +216,7 @@ func TestFieldsEntriesThatCannotBeMeant(t *testing.T) {
 		"resolver with name":           {"salary: { resolver: true, name: Salary }", []string{"fields: Employee.salary:", "resolver: true stands alone", "name"}},
 		"resolver with method":         {"salary: { resolver: true, method: true }", []string{"fields: Employee.salary:", "resolver: true stands alone", "method"}},
 		"resolver with value":          {"salary: { resolver: true, value: true }", []string{"fields: Employee.salary:", "resolver: true stands alone", "value"}},
-		"method with value":            {"salary: { name: Salary, method: true, value: true }", []string{"fields: Employee.salary:", "method and value are both set"}},
+		"method, value and no name":    {"salary: { method: true, value: true }", []string{"fields: Employee.salary:", "method: true needs name"}},
 		"method without name":          {"salary: { method: true }", []string{"fields: Employee.salary:", "method: true needs name"}},
 		"value without name":           {"salary: { value: true }", []string{"fields: Employee.salary:", "value: true needs name"}},
 		"an entry that says nothing":   {"salary: {}", []string{"fields: Employee.salary:", "says nothing"}},

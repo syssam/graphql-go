@@ -30,7 +30,7 @@ type fieldEntry struct {
 	Name string `yaml:"name"`
 	// method makes name a method of the model instead.
 	Method bool `yaml:"method"`
-	// value says the struct field holds a value where the SDL position is
+	// value says the struct field holds, or the method returns, a value where the SDL position is
 	// nullable, so the binding returns T and not *T, or a list of objects as
 	// []T and not []*T.
 	Value bool `yaml:"value"`
@@ -56,18 +56,16 @@ func (e fieldEntry) binding() (codegen.FieldBinding, error) {
 			return codegen.FieldBinding{}, fmt.Errorf("resolver: true stands alone, and %s is set too; a field is a Resolver method or bound to Go, not both", strings.Join(with, ", "))
 		}
 		return codegen.FieldBinding{Kind: codegen.FieldResolver}, nil
-	case e.Method && e.Value:
-		return codegen.FieldBinding{}, errors.New("method and value are both set; value is for a struct field")
 	case e.Name == "" && e.Method:
 		return codegen.FieldBinding{}, errors.New("method: true needs name, the Go method to call")
 	case e.Name == "" && e.Value:
-		return codegen.FieldBinding{}, errors.New("value: true needs name, the Go field holding the value")
+		return codegen.FieldBinding{}, errors.New("value: true needs name, the Go field or method giving the value")
 	case e.Name == "":
 		return codegen.FieldBinding{}, errors.New("the entry says nothing; write resolver: true, or name")
 	case !token.IsIdentifier(e.Name) || !token.IsExported(e.Name):
 		return codegen.FieldBinding{}, fmt.Errorf("name %q is not an exported Go identifier", e.Name)
 	case e.Method:
-		return codegen.FieldBinding{Kind: codegen.FieldMethod, GoName: e.Name}, nil
+		return codegen.FieldBinding{Kind: codegen.FieldMethod, GoName: e.Name, Value: e.Value}, nil
 	}
 	return codegen.FieldBinding{Kind: codegen.FieldStruct, GoName: e.Name, Value: e.Value}, nil
 }

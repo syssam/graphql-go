@@ -16,6 +16,24 @@ import (
 // schema through a resolver. A conversion is emitted only when both sides bottom
 // out in the same basic kind, so it can neither lose information nor reinterpret
 // one thing as another. Anything else is left to the resolver.
+func reconcile(actual types.Type, expected string, qual types.Qualifier) (convert, usable bool) {
+	if actual == nil || expected == "" {
+		return false, false
+	}
+	if types.TypeString(actual, qual) == expected {
+		return false, true
+	}
+	want, ok := basicClassOf(expected)
+	if !ok {
+		return false, false
+	}
+	basic, ok := types.Unalias(actual).Underlying().(*types.Basic)
+	if !ok || basic.Info()&want == 0 {
+		return false, false
+	}
+	return true, lossless(basic, expected)
+}
+
 // reconcileValue is reconcile for a nullable SDL position: a Go value that is
 // always present satisfies it, so "*float64 expected, float64 found" is a
 // match and the field is emitted returning the value type. Only the pointer
@@ -44,24 +62,6 @@ func (b *builder) valueElements(t *ast.Type, goRet string) string {
 		return ""
 	}
 	return goRet[:len(goRet)-len(elem)] + elem[1:]
-}
-
-func reconcile(actual types.Type, expected string, qual types.Qualifier) (convert, usable bool) {
-	if actual == nil || expected == "" {
-		return false, false
-	}
-	if types.TypeString(actual, qual) == expected {
-		return false, true
-	}
-	want, ok := basicClassOf(expected)
-	if !ok {
-		return false, false
-	}
-	basic, ok := types.Unalias(actual).Underlying().(*types.Basic)
-	if !ok || basic.Info()&want == 0 {
-		return false, false
-	}
-	return true, lossless(basic, expected)
 }
 
 // lossless reports whether every value of from survives conversion to the

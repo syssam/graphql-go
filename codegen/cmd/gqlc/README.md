@@ -237,6 +237,7 @@ fields:
   Invoice:
     total: { name: Total, method: true }     # bind to a method
     note: { name: Note, value: true }        # a value field at a nullable position
+    lines: { name: Items, method: true, value: true }   # a method returning []Line
 ```
 
 `resolver: true` puts the field on its group's `Resolver` whatever Go field or method could
@@ -244,9 +245,9 @@ answer it. It is for a field a service gates -- a salary, a bank account number:
 struct, it is read past the gate by every connection, `node(id)` and edge that reaches the
 type. `name` is the Go struct field to read where it is not the one gqlc derives; with
 `method: true` it is a method, given the field's arguments if it has any, and with
-`value: true` a struct field holding `T` where the nullable position would have `*T`, or a list of
-objects as `[]T` where it would be `[]*T`. An entry
-outranks what `autoBind` found for that field and leaves the rest of the type as it was.
+`value: true` the field holds, or the method returns, `T` where the nullable position would have
+`*T`, or a list of objects as `[]T` where it would be `[]*T`. An entry outranks
+what `autoBind` found for that field and leaves the rest of the type as it was.
 
 `fieldDirective` says the same as `resolver: true` from inside the SDL
 (`@goField(forceResolver: true)`), and is the one to use when the schema is yours to annotate

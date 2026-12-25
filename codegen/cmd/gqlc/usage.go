@@ -63,7 +63,8 @@ gqlc.yaml keys (codegen/cmd/gqlc/README.md describes each):
                             and a -check confirm it became
     fields.name             the Go field answering it, if not the one derived
     fields.method           true: name is a method, not a struct field
-    fields.value            true: name holds a value at a nullable position
+    fields.value            true: name gives T where the position is *T, or
+                            []T for a list of objects
   jsonTags                  json tags on generated model fields
   structObjectFields        object fields read from the model, as gqlgen did
   inputListPointers         []*T for lists of input objects, as gqlgen did
