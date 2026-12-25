@@ -315,12 +315,12 @@ evidence for generated code:
   object's pointer itself (`autobind_shapes_test.go`).
 - `reconcile` converts only when every value survives (`lossless`): `uint64` into `int`
   compiled and served negative numbers.
-- A struct field `[]T` answers a list of object `T` (`valueElements`, 2026-12), emitted as
+- A struct field `[]T`, or a method returning one, answers a list of object `T` (`valueElements`, 2026-12), emitted as
   `[]T` with `Value` set: the engine takes the slice and hands out element addresses, so gqlc
   writes no conversion. It is tried **after** the method, so it takes only what fell to a
   Resolver: a json tag can name the field where a method has the field's name. Not a scalar list
-  (`[]string` is not `[]*string`), and not a method's `[]T` result, which still needs a Resolver
-  (`valuelist_test.go`, whose second test is what a hand-written resolver sees).
+  (`[]string` is not `[]*string`). `valuelist_test.go`; its second test is what a hand-written
+  resolver sees.
 - `modelQualifier` retries until the name is free of mapped, extra-enum and other model
   packages: group `time` yielding to `time.Time` took `timemodel`, another group's package
   (`qualifier_test.go`).
@@ -873,7 +873,9 @@ Only a `generated.go` both runs have is compared.
 fails on it** (`scaffoldedStub`). The body must be exactly the one `panic(stubPanic+coord)`
 statement: anything the author added makes it theirs. A generate counts what the package held
 plus what this run wrote (`pkgIndex.addStubs`), since the index is read before the write; a
-check reads `b.checked`, which `checkScaffoldTargets` fills. `-stubs` is refused without
+check reads `b.checked`, which `checkScaffoldTargets` fills. Only a stub some Resolver asks for
+counts, matched by method name (a coordinate outlives a rename): one whose field now binds to Go
+is an orphan, and no query reaches its panic. `-stubs` and `-orphans` share `checkedImpls`. `-stubs` is refused without
 `-check`, because a generate fails over stubs it has just written.
 
 **A file gqlc stops writing is deleted, and only if it is gqlc's.** `pruneGenerated` removes

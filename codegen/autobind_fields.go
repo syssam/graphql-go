@@ -73,16 +73,21 @@ func discoverFields(def *ast.Definition, named *types.Named, want func(*ast.Type
 				continue
 			}
 		}
-		// A list of objects the struct holds by value, []Line where the
+		// A list of objects the type holds or returns by value, []Line where the
 		// position is []*Line, as gqlgen binds it. The engine takes the slice
 		// as it is, so nothing is converted and a nil slice stays nil. Last,
 		// so that it answers only what a Resolver did: a json tag can name
-		// this field where a method has the field's name.
+		// a struct field where a method has the SDL field's name.
+		byValue := valueElements(fd.Type, expected)
 		if len(fd.Arguments) == 0 {
-			if f, ok := matchFieldNamed(fields, fd.Name, given); ok && types.TypeString(f.typ, qual) == valueElements(fd.Type, expected) {
+			if f, ok := matchFieldNamed(fields, fd.Name, given); ok && types.TypeString(f.typ, qual) == byValue {
 				out[fd.Name] = FieldBinding{Kind: FieldStruct, GoName: f.name, Value: true}
 				continue
 			}
+		}
+		if m, ok := matchMethodNamed(methods, fd.Name, given); ok && m.fits(fd.Arguments, want, qual) && types.TypeString(m.result, qual) == byValue {
+			out[fd.Name] = FieldBinding{Kind: FieldMethod, GoName: m.name, Context: m.context, Error: m.errors, Value: true}
+			continue
 		}
 		out[fd.Name] = FieldBinding{Kind: FieldResolver}
 	}

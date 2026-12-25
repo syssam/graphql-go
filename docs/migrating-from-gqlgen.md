@@ -76,8 +76,8 @@ reports them:
   computed something different from the column, force it back with
   `createdAt: { resolver: true }` under `fields: Task:` in `gqlc.yaml`, or `@goField(forceResolver: true)` under
   `preset: gqlgen`. The same note appears when a newer gqlc binds a field an
-  older one left to a resolver, as it does a list of objects the struct holds
-  by value (`[]T`). The method you wrote is left in place, no longer called;
+  older one left to a resolver, as it does a list of objects the type holds or
+  returns by value (`[]T`). The method you wrote is left in place, no longer called;
   `-check -orphans` fails on it if gqlc scaffolds that package.
 - **A stub never filled in.** A scaffolded method still holds
   `panic("not implemented: ...")` until you write it, and no test that skips

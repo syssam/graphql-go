@@ -24,6 +24,8 @@ const valueListSDL = `type Order {
   tags: [String]
   codes: [String!]!
   method: [Line!]!
+  found(n: Int!): [Line]
+  either: [Line!]!
   shadowed: [Line!]!
   parties: [Party!]!
 }
@@ -33,6 +35,8 @@ type Query { order: Order }
 `
 
 const valueListSource = `package ent
+
+import "context"
 
 type Line struct{ SKU string }
 
@@ -50,9 +54,15 @@ type Order struct {
 	Raw []Line ` + "`json:\"shadowed\"`" + `
 
 	Parties []Line
+	Tagged  []Line ` + "`json:\"either\"`" + `
 }
 
 func (o *Order) Method() []Line { return o.Lines }
+
+func (o *Order) Found(ctx context.Context, n int) ([]Line, error) { return o.Lines[:min(n, len(o.Lines))], ctx.Err() }
+
+// Either is a method beside a field whose tag names it, both by value.
+func (o *Order) Either() []Line { return nil }
 
 func (o *Order) Shadowed() []*Line { return o.Ptrs }
 `
@@ -69,11 +79,15 @@ func TestAutoBindBindsAListOfObjectsHeldByValue(t *testing.T) {
 		`graphql.Field("ptrs", func(v *ent.Order) []*ent.Line { return v.Ptrs })`,
 		`graphql.Field("codes", func(v *ent.Order) []string { return v.Codes })`,
 		`graphql.Field("shadowed", func(v *ent.Order) []*ent.Line { return v.Shadowed() })`,
-		// Unchanged: a scalar element that may be null needs *string, a
-		// method's result is matched exactly, and an interface's elements are
-		// not the object's pointer.
+		`graphql.Field("method", func(v *ent.Order) []ent.Line { return v.Method() })`,
+		`func(ctx context.Context, v *ent.Order, a OrderFoundArgs) ([]ent.Line, error) {
+				return v.Found(ctx, a.N)
+`,
+		// A field before a method, as everywhere else in the order.
+		`graphql.Field("either", func(v *ent.Order) []ent.Line { return v.Tagged })`,
+		// Unchanged: a scalar element that may be null needs *string, and an
+		// interface's elements are not the object's pointer.
 		`OrderTags(ctx context.Context, obj *ent.Order) ([]*string, error)`,
-		`OrderMethod(ctx context.Context, obj *ent.Order) ([]*ent.Line, error)`,
 		`OrderParties(ctx context.Context, obj *ent.Order) ([]any, error)`,
 	} {
 		if !strings.Contains(out, want) {
@@ -110,15 +124,15 @@ func TestValueLists(t *testing.T) {
 		order *ent.Order
 		want  string
 	}{
-		{&ent.Order{}, `+"`"+`{"order":{"lines":[],"notes":null,"grid":[]}}`+"`"+`},
+		{&ent.Order{}, `+"`"+`{"order":{"lines":[],"notes":null,"grid":[],"method":[],"found":null}}`+"`"+`},
 		{&ent.Order{
 			Lines: []ent.Line{{SKU: "a"}, {SKU: "b"}},
 			Notes: []ent.Line{},
 			Grid:  [][]ent.Line{{{SKU: "c"}}, nil},
-		}, `+"`"+`{"order":{"lines":[{"sku":"a"},{"sku":"b"}],"notes":[],"grid":[[{"sku":"c"}],[]]}}`+"`"+`},
+		}, `+"`"+`{"order":{"lines":[{"sku":"a"},{"sku":"b"}],"notes":[],"grid":[[{"sku":"c"}],[]],"method":[{"sku":"a"},{"sku":"b"}],"found":[{"sku":"a"}]}}`+"`"+`},
 	} {
 		order = c.order
-		resp := e.Execute(context.Background(), &graphql.Request{Query: "{ order { lines { sku } notes { sku } grid { sku } } }"})
+		resp := e.Execute(context.Background(), &graphql.Request{Query: "{ order { lines { sku } notes { sku } grid { sku } method { sku } found(n: 1) { sku } } }"})
 		if len(resp.Errors) > 0 || string(resp.Data) != c.want {
 			t.Errorf("data = %s, errors = %v, want %s", resp.Data, resp.Errors, c.want)
 		}
@@ -170,6 +184,16 @@ func TestAValueListThatStartsBindingNamesTheResolverItReplaces(t *testing.T) {
 	}
 	if all := strings.Join(notes, "\n"); !strings.Contains(all, change) {
 		t.Errorf("generate does not say %q; notes:\n%s", change, all)
+	}
+	// Nothing calls OrderLines, so its panic is no longer an answer a query
+	// can get: it is an orphan and not a stub still to write.
+	for _, n := range notes {
+		if strings.Contains(n, "still hold the panic") && (strings.Contains(n, "Order.lines") || !strings.Contains(n, "Query.order")) {
+			t.Errorf("the stub note is not of Query.order alone: %s", n)
+		}
+	}
+	if err := Check(context.Background(), cfg, CheckOptions{Stubs: true}); !errors.Is(err, ErrStubs) || strings.Contains(err.Error(), "Order.lines") || !strings.Contains(err.Error(), "Query.order") {
+		t.Errorf("check -stubs: %v, want Query.order alone", err)
 	}
 	if err := Check(context.Background(), cfg, CheckOptions{Orphans: true}); !errors.Is(err, ErrOrphans) || !strings.Contains(err.Error(), "OrderLines") {
 		t.Errorf("check -orphans: %v, want ErrOrphans naming OrderLines", err)
