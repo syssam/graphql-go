@@ -50,7 +50,9 @@ func (b *builder) scaffoldGroup(pkgs *pkgCache, name, group, target string) ([]s
 	// What was just written is in the package now, for a later group that
 	// shares it.
 	t.idx.add(t.pkg, t.typ, sigs)
-	t.idx.addStubs(t.typ, written)
+	for _, m := range written {
+		t.idx.addStub(t.typ, m.name, m.coord)
+	}
 	return names, nil
 }
 
@@ -114,10 +116,10 @@ func (b *builder) resolveScaffoldTarget(pkgs *pkgCache, name, group, target stri
 }
 
 // renderStubs writes a panicking method for each signature typ lacks, and
-// returns them with the coordinates they answer.
-func renderStubs(typ string, sigs []resolverSig, have map[string]bool) (string, []string) {
+// returns them with the signatures they were written for.
+func renderStubs(typ string, sigs []resolverSig, have map[string]bool) (string, []resolverSig) {
 	var stubs strings.Builder
-	var written []string
+	var written []resolverSig
 	for _, m := range sigs {
 		if have[m.name] {
 			continue
@@ -133,7 +135,7 @@ func renderStubs(typ string, sigs []resolverSig, have map[string]bool) (string, 
 			}
 		}
 		fmt.Fprintf(&stubs, "func (r *%s) %s%s {\n\tpanic(%q)\n}\n", typ, m.name, m.signature, stubPanic+m.coord)
-		written = append(written, m.coord)
+		written = append(written, m)
 	}
 	return stubs.String(), written
 }

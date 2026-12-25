@@ -165,7 +165,13 @@ func (b *builder) scaffold(groups []string) error {
 	for _, k := range order {
 		t := impls[k]
 		b.reportStale(t.groups, t.spelled, k.idx.methods[k.typ], t.want)
-		maps.Copy(stubs, k.idx.stubs[k.typ])
+		// A stub no Resolver asks for is reported stale above: no query
+		// reaches its panic.
+		for method, coord := range k.idx.stubs[k.typ] {
+			if t.want[method] {
+				stubs[coord] = true
+			}
+		}
 	}
 	b.reportStubs(stubs)
 	return nil
@@ -241,12 +247,33 @@ func staleMethods(have, want map[string]bool) []string {
 	return stale
 }
 
-// checkOrphans is CheckOptions.Orphans: every exported method of a Scaffold
-// target that none of the Resolvers the type implements has, read from the
-// files checkScaffoldTargets parsed. Like checkStubs it matches directories as
-// the filesystem resolves them, so two spellings of one target are one type,
-// and a type serving several groups is judged by all of their Resolvers.
-func (b *builder) checkOrphans() error {
+// checkedImpl is one Scaffold target as a check sees it: its type, the files
+// of its package, and the methods of every Resolver it implements.
+type checkedImpl struct {
+	typ, target string
+	files       []string
+	want        map[string]bool
+}
+
+// label names a method or coordinate of the target, and the file it is in.
+func (t *checkedImpl) label(dir, what, path string) string {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil {
+		rel = path
+	}
+	return fmt.Sprintf("  %s (%s.%s, %s)", what, filepath.ToSlash(t.target[:strings.LastIndex(t.target, ".")]), t.typ, filepath.ToSlash(rel))
+}
+
+// checkedImpls is the Scaffold targets a check judges, once each, over the
+// files checkScaffoldTargets parsed, which are every file of each target's
+// package that gqlc did not write.
+//
+// A directory is matched as the filesystem resolves it (dirSet), since
+// checkScaffoldTargets parsed it under the first spelling a target gave, so
+// two spellings of one target are one type and a type serving several groups
+// is judged by all of their Resolvers. The files are grouped by directory
+// first: matching every target against every file was two stats a pair.
+func (b *builder) checkedImpls() []*checkedImpl {
 	byDir := map[string][]string{}
 	dirs := b.newDirSet()
 	for _, path := range slices.Sorted(maps.Keys(b.checked)) {
@@ -257,12 +284,8 @@ func (b *builder) checkOrphans() error {
 		byDir[d] = append(byDir[d], path)
 	}
 	keys := b.scaffoldKeys(b.uniqueGroups())
-	type impl struct {
-		dir, typ, target string
-		want             map[string]bool
-	}
-	var order []string
-	impls := map[string]*impl{}
+	var order []*checkedImpl
+	impls := map[string]*checkedImpl{}
 	for _, name := range slices.Sorted(maps.Keys(b.cfg.Scaffold)) {
 		target := b.cfg.Scaffold[name]
 		dir, typ, err := b.splitTarget(target)
@@ -276,20 +299,25 @@ func (b *builder) checkOrphans() error {
 		k := d + "\x00" + typ
 		t := impls[k]
 		if t == nil {
-			t = &impl{dir: d, typ: typ, target: target, want: map[string]bool{}}
+			t = &checkedImpl{typ: typ, target: target, files: byDir[d], want: map[string]bool{}}
 			impls[k] = t
-			order = append(order, k)
+			order = append(order, t)
 		}
 		for _, m := range b.resolverSignatures(keys[name], "") {
 			t.want[m.name] = true
 		}
 	}
+	return order
+}
+
+// checkOrphans is CheckOptions.Orphans: every exported method of a Scaffold
+// target that none of the Resolvers the type implements has.
+func (b *builder) checkOrphans() error {
 	var lines []string
-	for _, k := range order {
-		t := impls[k]
+	for _, t := range b.checkedImpls() {
 		have := map[string]bool{}
 		file := map[string]string{}
-		for _, path := range byDir[t.dir] {
+		for _, path := range t.files {
 			for _, m := range b.checked[path].methods {
 				if m[0] == t.typ {
 					have[m[1]] = true
@@ -298,11 +326,7 @@ func (b *builder) checkOrphans() error {
 			}
 		}
 		for _, m := range staleMethods(have, t.want) {
-			rel, err := filepath.Rel(b.dir, file[m])
-			if err != nil {
-				rel = file[m]
-			}
-			lines = append(lines, fmt.Sprintf("  %s (%s.%s, %s)", m, filepath.ToSlash(t.target[:strings.LastIndex(t.target, ".")]), t.typ, filepath.ToSlash(rel)))
+			lines = append(lines, t.label(b.dir, m, file[m]))
 		}
 	}
 	if len(lines) == 0 {
@@ -312,49 +336,15 @@ func (b *builder) checkOrphans() error {
 }
 
 // checkStubs is CheckOptions.Stubs: every method of a Scaffold target still
-// holding its scaffolded body, read from the files checkScaffoldTargets
-// parsed, which are every file of each target's package that gqlc did not
-// write.
+// holding its scaffolded body that a Resolver the type implements asks for.
+// One that none does is an orphan: no query reaches its panic.
 func (b *builder) checkStubs() error {
-	// A directory is matched as the filesystem resolves it (dirSet), since
-	// checkScaffoldTargets parsed it under the first spelling a target gave;
-	// two spellings of one directory then find the same files, and a line is
-	// kept once. The files are grouped by directory first: matching every
-	// target against every file was two stats a pair.
-	byDir := map[string][]string{}
-	dirs := b.newDirSet()
-	for _, path := range slices.Sorted(maps.Keys(b.checked)) {
-		d := filepath.Dir(path)
-		if byDir[d] == nil {
-			dirs.add(d)
-		}
-		byDir[d] = append(byDir[d], path)
-	}
 	var lines []string
-	seen := map[string]bool{}
-	for _, name := range slices.Sorted(maps.Keys(b.cfg.Scaffold)) {
-		target := b.cfg.Scaffold[name]
-		dir, typ, err := b.splitTarget(target)
-		if err != nil {
-			continue
-		}
-		d, ok := dirs.find(dir)
-		if !ok {
-			continue
-		}
-		for _, path := range byDir[d] {
+	for _, t := range b.checkedImpls() {
+		for _, path := range t.files {
 			for _, st := range b.checked[path].stubs {
-				if st[0] != typ {
-					continue
-				}
-				rel, err := filepath.Rel(b.dir, path)
-				if err != nil {
-					rel = path
-				}
-				line := fmt.Sprintf("  %s (%s.%s, %s)", st[1], filepath.ToSlash(target[:strings.LastIndex(target, ".")]), typ, filepath.ToSlash(rel))
-				if key := path + "\x00" + st[1]; !seen[key] {
-					seen[key] = true
-					lines = append(lines, line)
+				if st.typ == t.typ && t.want[st.method] {
+					lines = append(lines, t.label(b.dir, st.coord, path))
 				}
 			}
 		}

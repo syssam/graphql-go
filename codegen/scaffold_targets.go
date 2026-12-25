@@ -337,10 +337,13 @@ type targetFile struct {
 	// identifier among them.
 	methods              [][2]string
 	funcs, types, values []string
-	// stubs is each method still holding the body scaffolding wrote, as
-	// receiver type and the coordinate it resolves.
-	stubs [][2]string
+	// stubs is each method still holding the body scaffolding wrote.
+	stubs []stubMethod
 }
+
+// stubMethod is a scaffolded method nobody has written yet: its receiver type,
+// its name, and the coordinate its panic names.
+type stubMethod struct{ typ, method, coord string }
 
 // stubPanic opens the message of the panic a scaffolded stub holds.
 const stubPanic = "not implemented: "
@@ -384,7 +387,7 @@ func (b *builder) parseTarget(path string, src []byte) (*targetFile, error) {
 			if d.Recv != nil && len(d.Recv.List) == 1 {
 				f.methods = append(f.methods, [2]string{receiverName(d.Recv.List[0].Type), d.Name.Name})
 				if coord, ok := scaffoldedStub(d); ok {
-					f.stubs = append(f.stubs, [2]string{receiverName(d.Recv.List[0].Type), coord})
+					f.stubs = append(f.stubs, stubMethod{receiverName(d.Recv.List[0].Type), d.Name.Name, coord})
 				}
 			} else {
 				f.funcs = append(f.funcs, d.Name.Name)

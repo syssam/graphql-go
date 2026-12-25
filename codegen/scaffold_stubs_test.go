@@ -177,3 +177,29 @@ func TestCheckStubsReadsEverySpellingWhereCaseMatters(t *testing.T) {
 		}
 	}
 }
+
+// A field renamed in Go leaves a stub under its old method name, naming the
+// same coordinate as the stub written for the new one. Only the one a Resolver
+// asks for is still to write.
+func TestCheckStubsLeavesOutAStubNoResolverAsks(t *testing.T) {
+	t.Parallel()
+	dir, _ := scaffoldModule(t, nil)
+	cfg := Config{
+		Dir: dir, SchemaGlobs: []string{"schema/*.graphql"}, Output: "graph", Package: "hello/graph",
+		Scaffold: map[string]string{"user": "impl.UserResolver", "post": "impl.PostResolver"},
+	}
+	if err := Generate(context.Background(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg.FieldNames = map[string]string{"Query.users": "People"}
+	if err := Generate(context.Background(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	err := Check(context.Background(), cfg, CheckOptions{Stubs: true, Orphans: true})
+	if !errors.Is(err, ErrStubs) || !errors.Is(err, ErrOrphans) {
+		t.Fatalf("err = %v, want ErrStubs and ErrOrphans", err)
+	}
+	if n := strings.Count(err.Error(), "Query.users ("); n != 1 {
+		t.Errorf("Query.users is listed %d times as a stub, want the renamed method's alone:\n%v", n, err)
+	}
+}

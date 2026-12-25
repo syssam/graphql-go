@@ -121,14 +121,16 @@ go tool gqlc -config gqlc.yaml -check -stubs
 
 A stub is a method whose whole body is still the `panic("not implemented:
 ...")` gqlc wrote. Once you change that body in any way, gqlc treats the method
-as yours. `-stubs` needs `scaffold`, which says where the implementations are,
+as yours. A stub no Resolver asks for any more is not one of these, since no
+query reaches it; it is a leftover, below. `-stubs` needs `scaffold`, which says where the implementations are,
 and is refused without `-check`.
 
 The other thing a compiler cannot see is the reverse: a field dropped from the
-SDL leaves its method on the implementation, and an extra method satisfies the
+SDL, or one `autoBind` now answers from Go, leaves its method on the
+implementation, and an extra method satisfies the
 interface, so it compiles and nothing calls it. A generate names those in a note
 too (`scaffold user: impl.Resolver has methods ...: Archived. If the SDL dropped
-their fields, delete them.`), which a CI job does not read. `-check -orphans`
+their fields, or a Go field or method answers them now, delete them.`), which a CI job does not read. `-check -orphans`
 fails on them, naming each with its file, and judges a type that serves several
 groups by all of their Resolvers:
 
