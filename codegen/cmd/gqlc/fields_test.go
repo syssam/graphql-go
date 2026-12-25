@@ -67,7 +67,7 @@ func TestFieldsBecomeTheManifest(t *testing.T) {
 	}
 	want := &codegen.Manifest{Types: []codegen.TypeBinding{
 		{Name: "AiMcpServer", Fields: map[string]codegen.FieldBinding{
-			"url": {Kind: codegen.FieldStruct, GoName: "URL"},
+			"url": {Kind: codegen.FieldNamed, GoName: "URL"},
 		}},
 		{Name: "Employee", Fields: map[string]codegen.FieldBinding{
 			"salary":     {Kind: codegen.FieldResolver},

@@ -61,7 +61,9 @@ gqlc.yaml keys (codegen/cmd/gqlc/README.md describes each):
                             gqlc.yaml only, the -schema form has no flag for it
     fields.resolver         true: always a Resolver method, which a generate
                             and a -check confirm it became
-    fields.name             the Go field answering it, if not the one derived
+    fields.name             the Go field answering it, if not the one derived;
+                            with autoBind a method too, and the two keys below
+                            are not needed
     fields.method           true: name is a method, not a struct field
     fields.value            true: name gives T where the position is *T, or
                             []T for a list of objects

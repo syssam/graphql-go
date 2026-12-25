@@ -26,7 +26,8 @@ type fieldEntry struct {
 	// node(id) and edge that reaches it.
 	Resolver bool `yaml:"resolver"`
 	// name is the Go struct field that answers, where it is not the one gqlc
-	// derives: url is Url, and a struct gqlc did not write may say URL.
+	// derives: url is Url, and a struct gqlc did not write may say URL. With
+	// autoBind it may be a method, and method and value are read off the type.
 	Name string `yaml:"name"`
 	// method makes name a method of the model instead.
 	Method bool `yaml:"method"`
@@ -67,7 +68,12 @@ func (e fieldEntry) binding() (codegen.FieldBinding, error) {
 	case e.Method:
 		return codegen.FieldBinding{Kind: codegen.FieldMethod, GoName: e.Name, Value: e.Value}, nil
 	}
-	return codegen.FieldBinding{Kind: codegen.FieldStruct, GoName: e.Name, Value: e.Value}, nil
+	if e.Value {
+		return codegen.FieldBinding{Kind: codegen.FieldStruct, GoName: e.Name, Value: true}, nil
+	}
+	// The name alone: autoBind says what it is, and without it the name is a
+	// struct field.
+	return codegen.FieldBinding{Kind: codegen.FieldNamed, GoName: e.Name}, nil
 }
 
 // manifest turns the fields key into the generator's Manifest, or nil when

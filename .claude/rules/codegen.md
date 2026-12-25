@@ -321,6 +321,10 @@ evidence for generated code:
   Resolver: a json tag can name the field where a method has the field's name. Not a scalar list
   (`[]string` is not `[]*string`). `valuelist_test.go`; its second test is what a hand-written
   resolver sees.
+- `FieldNamed` (gqlc.yaml's `{ name: X }`, 2026-12) is resolved by `bindNamed` with Go's own
+  selector lookup, not `structFields`: an entry may name a field discovery hides (`json:"-"`).
+  It refuses only what cannot compile. A field whose type merely does not reconcile stays a plain
+  read, since assignable is not identical (`type Lines []*Line`) (`fieldnamed_test.go`).
 - `modelQualifier` retries until the name is free of mapped, extra-enum and other model
   packages: group `time` yielding to `time.Time` took `timemodel`, another group's package
   (`qualifier_test.go`).

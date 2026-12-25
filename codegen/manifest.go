@@ -89,6 +89,11 @@ const (
 	FieldStruct
 	// FieldMethod calls a method on the model.
 	FieldMethod
+	// FieldNamed is the struct field or method called GoName, whichever the
+	// Go type has. With AutoBind the type is read, so the rest of the
+	// binding is worked out, and a name that cannot answer the field is
+	// refused. Where the type is not read it is FieldStruct.
+	FieldNamed
 )
 
 // FieldBinding binds one field of a type.
@@ -254,6 +259,14 @@ func newManifest(src *Manifest, schema *ast.Schema, models map[string]string) (*
 				errs = append(errs, fmt.Sprintf("manifest: field %s.%s is a root field, which is always a Resolver method and cannot be bound to a Go field or method", tb.Name, name))
 				continue
 			}
+			// AutoBind has replaced each one whose Go type it read.
+			if fb.Kind == FieldNamed {
+				if fb.GoName == "" {
+					errs = append(errs, fmt.Sprintf("manifest: field %s.%s is FieldNamed and has no GoName", tb.Name, name))
+					continue
+				}
+				fb.Kind = FieldStruct
+			}
 			if fb.Kind == FieldStruct && len(fd.Arguments) > 0 {
 				errs = append(errs, fmt.Sprintf("manifest: field %s.%s takes arguments and cannot be a struct field", tb.Name, name))
 				continue
@@ -416,6 +429,13 @@ func mergeTypeBinding(discovered, explicit TypeBinding) TypeBinding {
 	}
 	merged.Values = mergeMaps(discovered.Values, explicit.Values)
 	merged.Fields = mergeMaps(discovered.Fields, explicit.Fields)
+	for name, fb := range explicit.Fields {
+		// Discovery looked for that very name, so what it found is the
+		// statement worked out and not a guess against it.
+		if found, ok := discovered.Fields[name]; ok && fb.Kind == FieldNamed && fb.GoName != "" {
+			merged.Fields[name] = found
+		}
+	}
 	return merged
 }
 

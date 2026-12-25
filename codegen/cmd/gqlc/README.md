@@ -249,6 +249,10 @@ type. `name` is the Go struct field to read where it is not the one gqlc derives
 `*T`, or a list of objects as `[]T` where it would be `[]*T`. An entry outranks
 what `autoBind` found for that field and leaves the rest of the type as it was.
 
+With `autoBind` set, `name` alone is enough: the Go type is read, so `{ name: Items }` finds the
+field or the method and what it returns, as `@goField(name: "Items")` does, and a name that
+cannot answer the field is refused. `method` and `value` are for a type gqlc does not read.
+
 `fieldDirective` says the same as `resolver: true` from inside the SDL
 (`@goField(forceResolver: true)`), and is the one to use when the schema is yours to annotate
 and the fact belongs beside the field. `fields` is for SDL another generator writes, and for a

@@ -1,4 +1,5 @@
 codegen: const FieldMethod FieldKind = iota (iota 2)
+codegen: const FieldNamed FieldKind = iota (iota 3)
 codegen: const FieldResolver FieldKind = iota (iota 0)
 codegen: const FieldStruct FieldKind = iota (iota 1)
 codegen: func (d *Diagnostic) Error() string

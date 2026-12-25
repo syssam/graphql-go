@@ -2,6 +2,7 @@ package codegen
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	goast "go/ast"
 	"go/build"
@@ -177,6 +178,7 @@ func autoBind(ctx context.Context, dir string, patterns []string, schema *ast.Sc
 	// this pass did not load yields no fields at all, so its fields are
 	// resolvers -- a method that can always be written, rather than a guess
 	// that is a compile error in code the author did not write.
+	var refused []error
 	for i := range man.Types {
 		name := man.Types[i].Name
 		if schema.Types[name].Kind != ast.Object {
@@ -191,6 +193,10 @@ func autoBind(ctx context.Context, dir string, patterns []string, schema *ast.Sc
 		}
 		man.Types[i].Fields = discoverFields(schema.Types[name], named, b.goType, b.valueElements, b.goQualifier,
 			func(field string) string { return b.directiveGoName(name, field) })
+		refused = append(refused, b.bindNamed(schema.Types[name], named, man.Types[i].Fields)...)
+	}
+	if len(refused) > 0 {
+		return nil, errors.Join(refused...)
 	}
 	// ExtraEnums counts on its own: discarded with an empty Types, a second
 	// enum type was bound or not according to whether some unrelated object
