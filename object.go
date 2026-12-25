@@ -153,7 +153,8 @@ func bindObject(b *schemaBuilder, name string, tE reflect.Type, shapes func() ob
 // Field binds a pure field: fn reads data from the parent without I/O. Pure
 // fields are executed inline and never scheduled on their own goroutine.
 // A composite list result may be spelled iter.Seq[E] or iter.Seq[*E] wherever
-// it may be spelled []E or []*E.
+// it may be spelled []E or []*E. The fields of a struct E in a []E result
+// receive the address of the element in that slice, not of a copy.
 func Field[P, R any](name string, fn func(P) R, opts ...FieldSchedule) FieldOption {
 	return newFieldSpec[P, R](name, nil, true, opts, func(_ context.Context, p P, _ any) (R, error) {
 		return fn(p), nil

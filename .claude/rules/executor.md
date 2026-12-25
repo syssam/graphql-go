@@ -334,6 +334,12 @@ binaries. Allocation counts are deterministic, so batched runs are fine for thos
 compiler and executor deliberately live in the root package so generic constructors can
 produce engine values directly.
 
+**A `[]E` list of a struct-bound object is walked by address** (`objectShapes.byAddr`, chosen
+in `shapeFor`): the field gets `&s[i]`, as gqlgen's does. It was boxed and then copied again by
+`toPtr`, two allocations of `E` an element. Only for a struct `E`: an object bound to a Go
+interface has elements that are nil, and the address of one never is
+(`list_value_test.go`). `iter.Seq[E]` and an abstract position still copy.
+
 **A nil slice at a non-null list is `[]`, not a null violation.** It was the violation until
 2026-09-25, and the CLAUDE.md convention told resolvers to return `make([]T, 0, n)`. Measured,
 same schema and input: graphql-js 17.0.2 errors on `resolve: () => null` for `[Int!]!` and

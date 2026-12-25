@@ -346,6 +346,12 @@ type objectShapes struct {
 	ptr   reflect.Type  // *E
 	toPtr func(any) any // E → *E (copies the value)
 	deref func(any) any // *E → E
+	// slice is []E, and byAddr walks one yielding *E into its backing array
+	// instead of a copy of each element. byAddr is nil unless E is a struct:
+	// an E that can itself be nil, a Go interface say, is a null element, and
+	// its address would hide that.
+	slice  reflect.Type
+	byAddr func(any, func(int, any) bool)
 }
 
 // registerObjectShapes registers nil checks, traversers and conversions for
@@ -396,12 +402,24 @@ func registerObjectShapes[E any](r *registry) objectShapes {
 			i++
 		}
 	}
-	return objectShapes{
+	shapes := objectShapes{
 		elem:  tE,
 		ptr:   tPE,
+		slice: tSE,
 		toPtr: func(v any) any { e := v.(E); return &e },
 		deref: func(v any) any { return *(v.(*E)) },
 	}
+	if tE.Kind() == reflect.Struct {
+		shapes.byAddr = func(v any, yield func(int, any) bool) {
+			s := v.([]E)
+			for i := range s {
+				if !yield(i, &s[i]) {
+					return
+				}
+			}
+		}
+	}
+	return shapes
 }
 
 // registerAbstractShapes registers nil checks and traversers for an abstract
@@ -466,6 +484,11 @@ func (r *registry) shapeFor(t reflect.Type, sdl *ast.Type, obj *objectType) *val
 	}
 	if sdl.Elem != nil {
 		s.nilIsEmpty = sdl.NonNull && t.Kind() == reflect.Slice
+		if obj != nil && obj.shapes.byAddr != nil && t == obj.shapes.slice {
+			s.traverse = obj.shapes.byAddr
+			s.elem = r.shapeFor(obj.shapes.ptr, sdl.Elem, obj)
+			return s
+		}
 		if tr, ok := r.traversers[t]; ok {
 			s.traverse = tr
 		} else {
