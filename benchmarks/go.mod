@@ -18,7 +18,7 @@ require (
 	github.com/syssam/graphql-go/transport/gqlecho v0.0.0-00010101000000-000000000000
 	github.com/syssam/graphql-go/transport/gqlfiber v0.0.0-00010101000000-000000000000
 	github.com/valyala/fasthttp v1.80.0
-	github.com/vektah/gqlparser/v2 v2.5.64
+	github.com/vektah/gqlparser/v2 v2.5.67
 )
 
 require (
