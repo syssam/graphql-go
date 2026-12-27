@@ -19,7 +19,7 @@ require (
 	github.com/syssam/velox v1.0.0
 	github.com/syssam/velox/contrib/graphql v1.0.0
 	github.com/syssam/velox/contrib/veloxotel v1.0.0
-	github.com/vektah/gqlparser/v2 v2.5.64
+	github.com/vektah/gqlparser/v2 v2.5.67
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
 	go.uber.org/fx v1.24.0
