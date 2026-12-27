@@ -3,7 +3,7 @@ module github.com/syssam/graphql-go
 go 1.27
 
 require (
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.17
 	github.com/vektah/gqlparser/v2 v2.5.64
 )
 
